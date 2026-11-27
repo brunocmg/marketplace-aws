@@ -18,7 +18,7 @@ export const handler: PostConfirmationTriggerHandler = async (event) => {
     return event;
   }
 
-  const perfilEscolhido = event.request.userAttributes["custom:perfil"];
+  const perfilEscolhido = event.request.userAttributes["custom:role"];
 
   const grupo = GRUPOS_PERMITIDOS.includes(perfilEscolhido)
     ? perfilEscolhido
