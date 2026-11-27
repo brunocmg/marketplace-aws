@@ -12,6 +12,8 @@ import * as path from "path";
 
 import * as iam from "aws-cdk-lib/aws-iam";
 
+import * as logs from "aws-cdk-lib/aws-logs";
+
 
 export class Autenticacao extends Construct {
   public readonly userPool: cognito.UserPool;
@@ -28,6 +30,12 @@ export class Autenticacao extends Construct {
       timeout: cdk.Duration.seconds(10),
 
       memorySize: 128,
+
+      // Log com retenção curta: sem isso o CloudWatch guarda (e cobra) para sempre
+      logGroup: new logs.LogGroup(this, "PosConfirmacaoLogs", {
+        retention: logs.RetentionDays.ONE_WEEK,
+        removalPolicy: cdk.RemovalPolicy.DESTROY,
+      }),
     });
 
 
@@ -64,6 +72,9 @@ export class Autenticacao extends Construct {
 
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
     });
+
+    // Diz ao Cognito para chamar a Lambda depois que o usuário confirmar o e-mail
+    this.userPool.addTrigger(cognito.UserPoolOperation.POST_CONFIRMATION, posConfirmacao);
 
     posConfirmacao.addToRolePolicy(
       new iam.PolicyStatement({
