@@ -2,36 +2,36 @@ import * as cdk from 'aws-cdk-lib/core';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import { Construct } from 'constructs';
 
-const CAPACIDADE = { readCapacity: 5, writeCapacity: 5 };
+const CAPACITY = { readCapacity: 5, writeCapacity: 5 };
 
-export class Banco extends Construct {
-  public readonly tabela: dynamodb.Table;
+export class Database extends Construct {
+  public readonly table: dynamodb.Table;
 
   constructor(scope: Construct, id: string) {
     super(scope, id);
 
-    this.tabela = new dynamodb.Table(this, 'Tabela', {
+    this.table = new dynamodb.Table(this, 'Table', {
       partitionKey: { name: 'PK', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'SK', type: dynamodb.AttributeType.STRING },
-      billingMode: dynamodb.BillingMode.PROVISIONED,
-      ...CAPACIDADE,
-      removalPolicy: cdk.RemovalPolicy.DESTROY, // didático: apaga junto com a stack
+      billingMode: dynamodb.BillingMode.PROVISIONED, // always-free covers 25 RCU / 25 WCU in total
+      ...CAPACITY,
+      removalPolicy: cdk.RemovalPolicy.DESTROY, // learning project: deleted with the stack
     });
 
-    // Produtos por vendedor
-    this.tabela.addGlobalSecondaryIndex({
+    // Products by seller
+    this.table.addGlobalSecondaryIndex({
       indexName: 'GSI1',
       partitionKey: { name: 'GSI1PK', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'GSI1SK', type: dynamodb.AttributeType.STRING },
-      ...CAPACIDADE,
+      ...CAPACITY,
     });
 
-    // Catálogo público
-    this.tabela.addGlobalSecondaryIndex({
+    // Public catalog
+    this.table.addGlobalSecondaryIndex({
       indexName: 'GSI2',
       partitionKey: { name: 'GSI2PK', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'GSI2SK', type: dynamodb.AttributeType.STRING },
-      ...CAPACIDADE,
+      ...CAPACITY,
     });
   }
 }
