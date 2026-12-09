@@ -47,6 +47,7 @@ O usuário **reinicia o chat ao fim de cada fase**, então o registro precisa es
 - **Nada além do guia, a não ser duas correções** que fazem o cadastro funcionar:
   1. `userPool.addTrigger(POST_CONFIRMATION, ...)`: o guia esquece de ligar a Lambda ao Cognito;
   2. a Lambda lê `custom:role`: o guia cria `role` mas lê `custom:perfil`, que não existe.
+  Acréscimo aprovado pelo usuário: `autoDeleteObjects` no bucket do site, para o `cdk destroy` funcionar com arquivos dentro.
   Sem testes automatizados, sem retenção de log customizada, sem tags. Antes de acrescentar algo que o guia não pede, **pergunte**.
 - **Custo mínimo.** A conta AWS é do usuário e **não tem créditos**.
   - **Nenhum deploy até a rodada final de testes.** Tudo que precisa de conta fica para o fim. Até lá, valide só localmente.
@@ -64,7 +65,12 @@ bin/serverless-marketplace.ts       ponto de entrada: cria as stacks BillingGuar
 lib/billing-guard-stack.ts          Fase 0.3: budgets de US$ 1 e 5 + alarme EstimatedCharges (us-east-1)
 lib/serverless-marketplace-stack.ts stack principal: junta os constructs e expõe os outputs
 lib/constructs/auth.ts              Fase 1.1: User Pool, App Client, grupos, Lambda de pós-confirmação, política IAM
+lib/constructs/frontend.ts          Fase 1.2: bucket S3 privado + CloudFront com OAC (autoDeleteObjects)
 lambda/post-confirmation/index.ts   coloca o usuário no grupo customer ou seller
+frontend/                           Fase 1.3: app React (Vite) com Amplify; tsconfig próprio, excluído do tsconfig da raiz
+frontend/src/App.tsx                telas de cadastro, confirmação, login e sessão (grupo lido do ID token)
+frontend/src/amplify.ts             configura o Amplify com VITE_USER_POOL_ID e VITE_USER_POOL_CLIENT_ID
+frontend/.env.example               modelo do .env.local (fora do Git), preenchido com os outputs do deploy
 ```
 
 ## Comandos
@@ -73,6 +79,8 @@ lambda/post-confirmation/index.ts   coloca o usuário no grupo customer ou selle
 npx tsc                                   # confere os tipos
 npx cdk synth                             # gera o CloudFormation, sem conta AWS
 npx cdk synth -c alertEmail=x@exemplo.com # idem, criando também os budgets
+cd frontend && npm run build              # confere tipos e gera o site em frontend/dist
+cd frontend && npm run dev                # roda o site localmente (login real só após o deploy)
 ```
 
 - **Não rode `cdk deploy`** fora da rodada final combinada com o usuário.
