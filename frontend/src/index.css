@@ -1,0 +1,31 @@
+body {
+  font-family: system-ui, sans-serif;
+  max-width: 360px;
+  margin: 48px auto;
+  padding: 0 16px;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+input,
+select,
+button {
+  font: inherit;
+  padding: 8px;
+}
+
+.link {
+  background: none;
+  border: none;
+  color: #0b5cad;
+  cursor: pointer;
+  padding: 0;
+}
+
+.error {
+  color: #b00020;
+}
