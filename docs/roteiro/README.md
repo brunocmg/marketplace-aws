@@ -2,12 +2,13 @@
 
 A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só registra **como** cada item do guia vira código aqui, o que já foi feito e as decisões tomadas. O roteiro antigo, montado antes do guia chegar, ficou em [`_antigo/`](_antigo/README.md) apenas como referência.
 
-## Onde paramos (09/12/2026)
+## Onde paramos (11/12/2026)
 
+- **Fase 2.1 feita** (11/12): construct `Database` (`lib/constructs/database.ts`) com a tabela `Marketplace` (`PK`/`SK`, provisionada 5/5) e o GSI `CategoryIndex` (chave `category` + `SK`, 5/5). Total 10/10 de 25/25, com espaço para o GSI de status da Fase 3. Validado com `tsc` e `cdk synth`.
+- **Próxima etapa: Fase 2.2, bucket de imagens** com upload por URL pré-assinada gerada por Lambda. Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
 - **Fase 1 fechada e commitada** (09/12): 1.1 Cognito + Lambda de pós-confirmação, 1.2 `Frontend` (S3 privado + CloudFront com OAC, com `autoDeleteObjects`), 1.3 app React + Amplify em `frontend/`. Glossário e `CLAUDE.md` atualizados.
 - **Antes disso:** Fase 0.2 (esqueleto CDK) e Fase 0.3 em código (`BillingGuard`).
 - **Nada foi implantado.** Custo até agora: zero.
-- **Próxima etapa: Fase 2.1, modelagem DynamoDB** (tabela única `Marketplace`, `PK`/`SK`, GSI por categoria, modo provisionado ≤ 25 RCU/WCU). Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
 - **Rodada final (🔒 conta, ordem obrigatória):** Fase 0.1 (usuário IAM + perfil da CLI) → `cdk bootstrap` → `cdk deploy BillingGuard -c alertEmail=...` e ativar Billing Alerts no console → demais stacks → testes → `cdk destroy`.
   - Testes da Fase 1: Passos F/G (o `AccessDeniedException` proposital, depois a política IAM); preencher `frontend/.env.local` com `UserPoolId`/`UserPoolClientId`; `npm run build` em `frontend/`; `aws s3 sync frontend/dist s3://<SiteBucketName>`; abrir o `SiteUrl`, cadastrar cliente e vendedor e conferir o grupo na tela.
 
@@ -57,8 +58,8 @@ Depois: confirmar a assinatura no e-mail "AWS Notification - Subscription Confir
 ### Fase 2: Catálogo de Produtos
 | # | Item do guia | Como fica aqui | Status |
 |---|---|---|---|
-| 2.1 | Tabela única `Marketplace`, `PK=SELLER#…` / `SK=PRODUCT#…`, GSI por categoria, dentro de 25 GB / 25 WCU / 25 RCU | Construct `Database`, modo provisionado | ⬜ |
-| 2.2 | Bucket de imagens com upload por URL pré-assinada gerada por Lambda | Construct `Images` | ⬜ |
+| 2.1 | Tabela única `Marketplace`, `PK=SELLER#…` / `SK=PRODUCT#…`, GSI por categoria, dentro de 25 GB / 25 WCU / 25 RCU | Construct `Database` (`lib/constructs/database.ts`): tabela `Marketplace` provisionada 5/5 + GSI `CategoryIndex` 5/5, sem auto scaling | ✅ código / 🔒 deploy |
+| 2.2 | Bucket de imagens com upload por URL pré-assinada gerada por Lambda | Construct `Images` | ⏳ |
 | 2.3 | HTTP API + Cognito Authorizer: listar, criar produto, upload de imagem | Construct `Api` + Lambdas de produtos | ⬜ |
 | 2.4 | Telas: vitrine (lista/detalhe) e cadastro do vendedor | `frontend/` | ⬜ |
 
