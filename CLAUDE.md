@@ -11,7 +11,7 @@ Marketplace serverless na AWS (cadastro de cliente e vendedor, catálogo, carrin
 | `docs/roteiro/GLOSSARIO.md` | Conceitos explicados de forma simples e a tabela de nomes guia (PT) → código (EN). |
 | `docs/roteiro/_antigo/` | Roteiro feito antes do guia chegar. **Não seguir**: é só referência histórica. |
 
-`docs/roteiro/` está no `.gitignore` (material pessoal de estudo). Este `CLAUDE.md` vai para o Git.
+`docs/roteiro/` vai para o Git (desde 11/12/2026): o material de estudo fica no portfólio junto com o código. Por isso vale a mesma regra do código: nada de e-mail, ID de conta ou credenciais nesses arquivos.
 
 ## Como trabalhar com o usuário
 
