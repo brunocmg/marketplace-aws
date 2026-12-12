@@ -47,7 +47,7 @@ O usuário **reinicia o chat ao fim de cada fase**, então o registro precisa es
 - **Nada além do guia, a não ser duas correções** que fazem o cadastro funcionar:
   1. `userPool.addTrigger(POST_CONFIRMATION, ...)`: o guia esquece de ligar a Lambda ao Cognito;
   2. a Lambda lê `custom:role`: o guia cria `role` mas lê `custom:perfil`, que não existe.
-  Acréscimos aprovados pelo usuário: `autoDeleteObjects` nos buckets do site e de imagens, para o `cdk destroy` funcionar com arquivos dentro; no bucket de imagens, CORS só para `POST` e POST pré-assinado com limite de 2 MB e só imagens; na API, CORS, throttling (10 req/s), `imageKey` gravado no produto e categorias fixas.
+  Acréscimos aprovados pelo usuário: `autoDeleteObjects` nos buckets do site e de imagens, para o `cdk destroy` funcionar com arquivos dentro; no bucket de imagens, CORS só para `POST` e POST pré-assinado com limite de 2 MB e só imagens; na API, CORS, throttling (10 req/s), `imageKey` gravado no produto e categorias fixas; fotos entregues pelo CloudFront do site (`products/*` → bucket de imagens, com OAC).
   Sem testes automatizados, sem retenção de log customizada, sem tags. Antes de acrescentar algo que o guia não pede, **pergunte**.
 - **Custo mínimo.** A conta AWS é do usuário e **não tem créditos**.
   - **Nenhum deploy até a rodada final de testes.** Tudo que precisa de conta fica para o fim. Até lá, valide só localmente.
@@ -66,11 +66,21 @@ lib/billing-guard-stack.ts          Fase 0.3: budgets de US$ 1 e 5 + alarme Esti
 lib/serverless-marketplace-stack.ts stack principal: junta os constructs e expõe os outputs
 lib/constructs/auth.ts              Fase 1.1: User Pool, App Client, grupos, Lambda de pós-confirmação, política IAM
 lib/constructs/frontend.ts          Fase 1.2: bucket S3 privado + CloudFront com OAC (autoDeleteObjects)
+lib/constructs/database.ts          Fase 2.1: tabela Marketplace (PK/SK, provisionada 5/5) + GSI CategoryIndex (5/5)
+lib/constructs/images.ts            Fase 2.2: bucket de fotos privado, Lambda ImageUpload e o caminho products/* no CloudFront
+lib/constructs/api.ts               Fase 2.3: HTTP API com Cognito Authorizer, throttling, CORS e as Lambdas de produtos
 lambda/post-confirmation/index.ts   coloca o usuário no grupo customer ou seller
+lambda/shared/                      utilitários das Lambdas da API: http.ts (respostas, grupos) e products.ts (chaves, categorias)
+lambda/list-products/index.ts       GET /products (pública): filtros category/sellerId, Scan paginado sem filtro
+lambda/create-product/index.ts      POST /products (seller): valida e grava em SELLER#<sub> / PRODUCT#<uuid>
+lambda/image-upload/index.ts        POST /products/{productId}/image (seller): grava o imageKey e gera o POST pré-assinado
 frontend/                           Fase 1.3: app React (Vite) com Amplify; tsconfig próprio, excluído do tsconfig da raiz
-frontend/src/App.tsx                telas de cadastro, confirmação, login e sessão (grupo lido do ID token)
+frontend/src/App.tsx                cabeçalho, navegação e telas de cadastro, confirmação e login (grupo e sub lidos do ID token)
+frontend/src/Showcase.tsx           Fase 2.4: vitrine aberta a todos (filtros, "Load more", detalhe)
+frontend/src/SellerForm.tsx         Fase 2.4: formulário do vendedor (cria o produto e envia a foto)
+frontend/src/api.ts                 cliente da API (access token no Authorization, upload em 3 passos, URL das fotos)
 frontend/src/amplify.ts             configura o Amplify com VITE_USER_POOL_ID e VITE_USER_POOL_CLIENT_ID
-frontend/.env.example               modelo do .env.local (fora do Git), preenchido com os outputs do deploy
+frontend/.env.example               modelo do frontend/.env (fora do Git), preenchido com os outputs do deploy
 ```
 
 ## Comandos
@@ -80,7 +90,7 @@ npx tsc                                   # confere os tipos
 npx cdk synth                             # gera o CloudFormation, sem conta AWS
 npx cdk synth -c alertEmail=x@exemplo.com # idem, criando também os budgets
 cd frontend && npm run build              # confere tipos e gera o site em frontend/dist
-cd frontend && npm run dev                # roda o site localmente (login real só após o deploy)
+cd frontend && npm run dev                # roda o site localmente (login e API reais só após o deploy)
 ```
 
 - **Não rode `cdk deploy`** fora da rodada final combinada com o usuário.

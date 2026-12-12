@@ -4,26 +4,21 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 
 ## Onde paramos (11/12/2026)
 
-- **Fase 2.1 feita** (11/12): construct `Database` (`lib/constructs/database.ts`) com a tabela `Marketplace` (`PK`/`SK`, provisionada 5/5) e o GSI `CategoryIndex` (chave `category` + `SK`, 5/5). Total 10/10 de 25/25, com espaço para o GSI de status da Fase 3. Validado com `tsc` e `cdk synth`.
-- **Fase 2.2 feita** (11/12): construct `Images` (`lib/constructs/images.ts`) com bucket privado (CORS só `POST`, `autoDeleteObjects`) e a Lambda `ImageUpload` (`lambda/image-upload/index.ts`), que só aceita o grupo `seller` e gera um POST pré-assinado de 5 min (até 2 MB, só JPEG/PNG/WebP) em `products/<sellerId>/<productId>/`. A role dela só tem `s3:PutObject` em `products/*`. Validado com `tsc` e `cdk synth`.
-- **Fase 2.3 feita** (11/12): construct `Api` (`lib/constructs/api.ts`) com HTTP API `marketplace-api`, estágio `$default` com throttling de 10 req/s (pico de 20), CORS e o Cognito Authorizer (JWT). Rotas:
-  - `GET /products` (pública): Lambda `ListProducts` (`lambda/list-products/`), com filtros `?sellerId=` (chave principal), `?category=` (`CategoryIndex`), os dois juntos, ou nenhum (Scan paginado). Páginas de 20 itens com `nextCursor`. Só tem `Query` e `Scan`.
-  - `POST /products` (vendedor): Lambda `CreateProduct` (`lambda/create-product/`), que valida `name`, `description`, `priceCents` (inteiro) e `category` (lista fechada) e grava em `SELLER#<sub>` / `PRODUCT#<uuid>`. Só tem `PutItem`.
-  - `POST /products/{productId}/image` (vendedor): a `ImageUpload` da 2.2, que agora lê o `productId` do caminho e grava o `imageKey` no produto (`UpdateItem` com condição: produto inexistente ou de outro vendedor dá 404).
-  - Utilitários compartilhados em `lambda/shared/` (`http.ts`, `products.ts` com `CATEGORIES` e as chaves). Output novo: `ApiUrl`. Validado com `tsc` e `cdk synth`.
-- **Próxima etapa: Fase 2.4, telas** (vitrine com lista/detalhe e formulário de cadastro do vendedor). Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
-- **Pendente para a 2.4:**
-  - Decidir como a vitrine exibe as fotos, já que o bucket é privado (sugestão: CloudFront `/images/*` com OAC).
-  - O site precisa enviar o token no cabeçalho `Authorization` (o authorizer aceita o ID token e o access token).
-  - Seguir o `nextCursor` (uma página do Scan pode vir com menos de 20 itens) e repetir a lista de categorias no front.
-  - O detalhe do produto usa os dados da lista (sem endpoint próprio, por decisão).
-- **Fase 1 fechada e commitada** (09/12): 1.1 Cognito + Lambda de pós-confirmação, 1.2 `Frontend` (S3 privado + CloudFront com OAC, com `autoDeleteObjects`), 1.3 app React + Amplify em `frontend/`. Glossário e `CLAUDE.md` atualizados.
+- **Fase 2 fechada** (11/12). Próxima etapa: **Fase 3.1, extensão da tabela** (carrinho em `PK=USER#<sub>` / `SK=CART#<productId>`, pedidos em `SK=ORDER#<orderId>` e um GSI por status do pedido, que leva a capacidade a 15/15). Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
+- **O que a Fase 2 entregou:**
+  - **2.1** `Database` (`lib/constructs/database.ts`): tabela `Marketplace` (`PK`/`SK`, provisionada 5/5) e GSI `CategoryIndex` (`category` + `SK`, 5/5). Total 10/10 de 25/25.
+  - **2.2** `Images` (`lib/constructs/images.ts`): bucket privado (CORS só `POST`, `autoDeleteObjects`) e a Lambda `ImageUpload` (`lambda/image-upload/`), que gera um POST pré-assinado de 5 min (até 2 MB, só JPEG/PNG/WebP) em `products/<sellerId>/<productId>/`. Só tem `s3:PutObject` em `products/*`.
+  - **2.3** `Api` (`lib/constructs/api.ts`): HTTP API `marketplace-api` (throttling 10/20, CORS, Cognito Authorizer). `GET /products` (pública, Lambda `ListProducts`, filtros `category`/`sellerId`, Scan paginado sem filtro, `nextCursor`), `POST /products` (vendedor, Lambda `CreateProduct`) e `POST /products/{productId}/image` (vendedor, `ImageUpload`, grava o `imageKey`). Utilitários em `lambda/shared/`. Output `ApiUrl`.
+  - **2.4** Telas em `frontend/src/`: `api.ts` (cliente da API com o access token, upload em 3 passos), `Showcase.tsx` (vitrine aberta a todos: filtros de categoria e vendedor, "My products", "Load more", detalhe com "More from this seller") e `SellerForm.tsx` (cria o produto e envia a foto). O `App.tsx` abre na vitrine, com cabeçalho e o botão "Sell" só para vendedores. As fotos chegam pelo CloudFront do site (`products/*` → bucket de imagens, com OAC). Validado com `npm run build`, `tsc` e `cdk synth`.
+- **Fase 1 fechada** (09/12): 1.1 Cognito + Lambda de pós-confirmação, 1.2 `Frontend` (S3 privado + CloudFront com OAC), 1.3 app React + Amplify em `frontend/`.
 - **Antes disso:** Fase 0.2 (esqueleto CDK) e Fase 0.3 em código (`BillingGuard`).
 - **Nada foi implantado.** Custo até agora: zero.
 - **Rodada final (🔒 conta, ordem obrigatória):** Fase 0.1 (usuário IAM + perfil da CLI) → `cdk bootstrap` → `cdk deploy BillingGuard -c alertEmail=...` e ativar Billing Alerts no console → demais stacks → testes → `cdk destroy`.
   - **Mídias do portfólio:** o usuário quer os melhores prints e vídeo possíveis para o README e o LinkedIn. Antes dos testes, decidir como popular o catálogo (ex.: script de seed com um JSON de produtos, que é além do guia e precisa de aprovação).
+  - **Publicar o site:** copiar `frontend/.env.example` para `frontend/.env` e preencher com os outputs (`UserPoolId`, `UserPoolClientId`, `ApiUrl`; `VITE_IMAGES_URL` só para ver fotos no `npm run dev`); `npm run build` em `frontend/`; `aws s3 sync frontend/dist s3://<SiteBucketName>`; abrir o `SiteUrl`.
+  - Testes da Fase 1: Passos F/G (o `AccessDeniedException` proposital, depois a política IAM); cadastrar cliente e vendedor e conferir o grupo no cabeçalho do site.
   - Testes da Fase 2.3: `curl "$API_URL/products"` deve devolver `{"products":[],"nextCursor":null}`; um `POST /products` sem token deve dar `401` (barrado pelo authorizer); como cliente, deve dar `403`; como vendedor, `201`.
-  - Testes da Fase 1: Passos F/G (o `AccessDeniedException` proposital, depois a política IAM); preencher `frontend/.env.local` com `UserPoolId`/`UserPoolClientId`; `npm run build` em `frontend/`; `aws s3 sync frontend/dist s3://<SiteBucketName>`; abrir o `SiteUrl`, cadastrar cliente e vendedor e conferir o grupo na tela.
+  - Testes da Fase 2.4: como vendedor, criar produtos com e sem foto (testar também uma foto acima de 2 MB, que o S3 deve recusar); conferir a vitrine sem login, os filtros de categoria e vendedor, o "Load more" e o detalhe; como cliente, conferir que o botão "Sell" não aparece.
 
 ## Decisões
 
@@ -31,10 +26,12 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 |---|---|
 | Idioma (27/11) | Código, nomes de recursos e comentários **em inglês**. A estrutura, a ordem e os recursos seguem o guia. Ver o [glossário](GLOSSARIO.md). |
 | `autoDeleteObjects` (09/12) | Acrescentado ao bucket do site, com aprovação do usuário: o S3 não apaga bucket com arquivos, e sem isso o `cdk destroy` falharia. Cria uma Lambda auxiliar (free tier). |
-| Bucket de imagens (11/12) | Aprovados pelo usuário além do guia: **CORS** só para `POST` (sem ele o navegador não envia direto ao S3), **`autoDeleteObjects`** (igual ao do site) e **POST pré-assinado com limite de 2 MB e só imagens** (o "upload restrito" do guia). A exibição das fotos fica para a 2.4. |
+| Bucket de imagens (11/12) | Aprovados pelo usuário além do guia: **CORS** só para `POST` (sem ele o navegador não envia direto ao S3), **`autoDeleteObjects`** (igual ao do site) e **POST pré-assinado com limite de 2 MB e só imagens** (o "upload restrito" do guia). As fotos são exibidas pelo CloudFront (ver "Fotos na vitrine"). |
 | Seed (11/12) | O guia não tem seed e, com um deploy só, ele não é necessário para os testes. Fica para decidir na rodada final, só para as mídias do portfólio. |
 | Listar tudo (11/12) | **Scan paginado** (20 por página), escolhido pelo usuário: não cria recurso novo e fica dentro do guia. Em produção seria um GSI de catálogo (bom tópico para "o que eu faria diferente" no README do portfólio). Os filtros por vendedor e por categoria usam `Query`. |
 | Acréscimos da API (11/12) | Aprovados pelo usuário além do guia: **CORS** (obrigatório para o site chamar a API), **throttling** de 10 req/s (a HTTP API é paga por requisição), **foto ligada ao produto** (`imageKey`) e **categorias fixas** (`electronics`, `fashion`, `home`, `books`, `sports`, `other`). O detalhe do produto usa os dados da lista: continuam só os 3 endpoints do guia. |
+| Fotos na vitrine (11/12) | Aprovado pelo usuário além do guia: o CloudFront do site ganhou o caminho `products/*`, que busca no bucket de imagens com OAC. O bucket continua privado, as fotos têm cache e HTTPS e ficam no free tier do CloudFront. |
+| Arquivo de variáveis do front (11/12) | `frontend/.env` (fora do Git pelo `.gitignore` da raiz) + `frontend/.env.example` no Git, por preferência do usuário: é o padrão mais reconhecido, e um `.env` commitado pareceria vazamento. O site é estático, então as variáveis são lidas só no `npm run build`, na máquina de quem publica. |
 | Uma Lambda por função (11/12) | `ListProducts` só lê, `CreateProduct` só grava e `ImageUpload` só atualiza: cada uma tem apenas a ação do DynamoDB de que precisa (least privilege da Fase 0.1). |
 | O que vai além do guia (27/11) | **Só duas correções** necessárias para o cadastro funcionar (detalhes abaixo). Sem testes automatizados e sem retenção de log extra. |
 | Itens pagos (27/11 e 08/12) | Route 53: código pronto e desligado, **sem domínio** (não será testado). Fase 6: código pronto e desligado, testada por poucas horas no fim e destruída. |
@@ -79,12 +76,12 @@ Depois: confirmar a assinatura no e-mail "AWS Notification - Subscription Confir
 | 2.1 | Tabela única `Marketplace`, `PK=SELLER#…` / `SK=PRODUCT#…`, GSI por categoria, dentro de 25 GB / 25 WCU / 25 RCU | Construct `Database` (`lib/constructs/database.ts`): tabela `Marketplace` provisionada 5/5 + GSI `CategoryIndex` 5/5, sem auto scaling | ✅ código / 🔒 deploy |
 | 2.2 | Bucket de imagens com upload por URL pré-assinada gerada por Lambda | Construct `Images` (`lib/constructs/images.ts`) + Lambda `ImageUpload` (`lambda/image-upload/`): bucket privado, POST pré-assinado de 5 min, até 2 MB, só imagens | ✅ código / 🔒 deploy |
 | 2.3 | HTTP API + Cognito Authorizer: listar, criar produto, upload de imagem | Construct `Api` (`lib/constructs/api.ts`) + Lambdas `ListProducts`, `CreateProduct` e a `ImageUpload` da 2.2; throttling, CORS, filtros por vendedor/categoria | ✅ código / 🔒 deploy |
-| 2.4 | Telas: vitrine (lista/detalhe) e cadastro do vendedor | `frontend/` | ⏳ |
+| 2.4 | Telas: vitrine (lista/detalhe) e cadastro do vendedor | `frontend/src/` (`api.ts`, `Showcase.tsx`, `SellerForm.tsx`, `App.tsx`) + fotos pelo CloudFront (`products/*`) | ✅ código / 🔒 teste real |
 
 ### Fase 3: Carrinho e Pedidos
 | # | Item do guia | Como fica aqui | Status |
 |---|---|---|---|
-| 3.1 | Mesma tabela: `PK=USER#…`, `SK=CART#<productId>` e `SK=ORDER#<orderId>`, GSI por status do pedido | Novo GSI na `Database` | ⬜ |
+| 3.1 | Mesma tabela: `PK=USER#…`, `SK=CART#<productId>` e `SK=ORDER#<orderId>`, GSI por status do pedido | Novo GSI na `Database` | ⏳ |
 | 3.2 | Lambda de pedidos: grava `PENDING` e publica no SQS | Lambda `orders` | ⬜ |
 | 3.3 | Tela de checkout | `frontend/` | ⬜ |
 

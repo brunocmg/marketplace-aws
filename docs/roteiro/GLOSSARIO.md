@@ -61,16 +61,34 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | **Vite** | Ferramenta que cria o projeto React, roda o site localmente (`npm run dev`) e gera a versão final (`npm run build` → pasta `dist`). |
 | **Amplify (`aws-amplify/auth`)** | Biblioteca da AWS que é o **interfone** com o Cognito: `signUp`, `confirmSignUp`, `signIn`, `signOut`, `fetchAuthSession`. |
 | **ID token** | O JWT com os dados da pessoa (e-mail e `cognito:groups`). A tela lê o grupo daqui. |
-| **`.env.local`** | Arquivo de configuração local do front (IDs do Cognito), fora do Git. O modelo é o `.env.example`. |
+| **`.env`** | Arquivo com as variáveis do front (IDs do Cognito, URL da API), fora do Git. O modelo é o `.env.example`. O Vite lê o arquivo só no `npm run build` e embute os valores no site: ali só vai o que é público. |
+
+### Catálogo (Fase 2)
+| Termo | O que é |
+|---|---|
+| **DynamoDB** | Banco NoSQL da AWS. Não tem tabelas relacionadas nem `JOIN`: você busca pelas chaves. |
+| **Single-table design** | Todos os dados numa tabela só (`Marketplace`). O tipo de cada item é dado pelo formato da chave (`SELLER#…`, `PRODUCT#…`). |
+| **`PK` / `SK`** | As duas chaves do item. A `PK` (partition key) é a **gaveta** (`SELLER#123`) e a `SK` (sort key) é a **pasta** dentro dela, em ordem (`PRODUCT#456`). |
+| **`Query` × `Scan`** | `Query` abre **uma gaveta** pela chave, rápida e barata. `Scan` abre **todas as gavetas**: usamos só para "listar tudo", porque o catálogo é pequeno. |
+| **GSI (índice secundário global)** | Uma "cópia reorganizada" da tabela por outra chave, como o catálogo por assunto de uma biblioteca. O `CategoryIndex` responde "produtos da categoria X". |
+| **Índice esparso** | Só entram no índice os itens que têm o atributo da chave. No `CategoryIndex`, só os produtos (que têm `category`). |
+| **Modo provisionado / RCU e WCU** | Capacidade fixa reservada: RCU são as "faixas" de leitura por segundo e WCU as de escrita. O free tier cobre 25/25 **somando tabela e índices**. Se passar, o DynamoDB recusa (*throttling*) em vez de cobrar. |
+| **Paginação / `nextCursor`** | A lista vem em páginas de 20. O `nextCursor` é o "marcador de página" que o site devolve para buscar a próxima. |
+| **Centavos** | Dinheiro sempre como inteiro em centavos (R$ 19,90 = `1990`), porque `0.1 + 0.2 !== 0.3` em JavaScript. |
+| **URL pré-assinada (POST)** | O "código do armário": autoriza gravar **um** arquivo, **num** lugar, por **5 minutos**, com regras (até 2 MB, só imagem). O navegador envia a foto direto ao S3, sem credencial da AWS. |
+| **CORS** | Regra que o navegador aplica quando um site chama **outro domínio**. O destino (o bucket de imagens, a API) precisa dizer que aceita. |
+| **API Gateway (HTTP API)** | A **portaria** do backend: recebe as requisições e encaminha para a Lambda certa. A HTTP API é mais simples e barata que a REST API, mas não está no free tier permanente. |
+| **Rota** | Método + caminho que a API atende, ex.: `GET /products`. |
+| **Cognito Authorizer (JWT)** | O **segurança da portaria**: confere se o token é verdadeiro e válido **antes** de chamar a Lambda. Sem token, `401` na porta. Ele vê **quem você é**; **o que você pode** (ser vendedor) é a Lambda que confere, pelo grupo do token. |
+| **Access token** | O JWT que o site envia no cabeçalho `Authorization` para as rotas protegidas. |
+| **Throttling** | Limite de requisições por segundo (10, pico de 20). Protege o custo da API, que é paga por requisição. |
+| **Behavior do CloudFront** | Uma regra "caminho → origem". O `products/*` faz o mesmo CloudFront do site buscar as fotos no bucket de imagens. |
 
 ### Próximas fases (prévia)
 | Termo | O que é |
 |---|---|
-| **DynamoDB / single-table** | Banco NoSQL; todos os dados numa tabela só, separados pelo formato da chave (`PK`/`SK`). |
-| **GSI** | Índice que reorganiza a tabela por outra chave, para responder outras perguntas (ex.: produtos por categoria). |
-| **API Gateway (HTTP API)** | A "porta de entrada" da API; valida o token antes de chamar a Lambda. |
-| **URL pré-assinada** | Link temporário que permite enviar um arquivo ao S3 sem dar credencial ao usuário. |
 | **SQS** | Fila de mensagens: um lado coloca, o outro processa depois (assíncrono). |
+| **SNS** | Envio de notificações; na Fase 4, o e-mail "Seu pedido foi aprovado". |
 | **Route 53** | DNS da AWS, para usar domínio próprio. **Não será usado** (sem domínio). |
 
 ## Nomes: guia (PT) → código (EN)
@@ -88,5 +106,12 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | tela de login/cadastro (Fase 1.3; o guia não dá nomes) | `frontend/` (React + Vite), telas `signIn`, `signUp`, `confirm`, `signedIn` em `src/App.tsx` |
 | tabela `Marketplace` | `Marketplace` (igual) |
 | `PK=SELLER#…`, `SK=PRODUCT#…`, `USER#`, `CART#`, `ORDER#` | iguais (o guia já usa inglês) |
+| modelagem DynamoDB (Fase 2.1; o guia não dá nomes) | `lib/constructs/database.ts`, classe `Database`, `.table`; GSI `CategoryIndex` (atributo `category`) |
+| S3 para imagens (Fase 2.2) | `lib/constructs/images.ts`, classe `Images`, recurso `ImagesBucket`; Lambda `ImageUpload` em `lambda/image-upload/` |
+| API de catálogo (Fase 2.3) | `lib/constructs/api.ts`, classe `Api`, `marketplace-api`; Lambdas `ListProducts` e `CreateProduct` (`lambda/list-products/`, `lambda/create-product/`); utilitários em `lambda/shared/`; output `ApiUrl` |
+| endpoints listar / criar produto / upload de imagem | `GET /products`, `POST /products`, `POST /products/{productId}/image` |
+| campos do produto | `productId`, `sellerId`, `name`, `description`, `priceCents`, `category`, `imageKey`, `createdAt` |
+| categorias | `electronics`, `fashion`, `home`, `books`, `sports`, `other` |
+| telas: vitrine e cadastro do vendedor (Fase 2.4) | `frontend/src/Showcase.tsx`, `frontend/src/SellerForm.tsx`, cliente da API em `frontend/src/api.ts` |
 | status `PENDENTE` / `APROVADO` | `PENDING` / `APPROVED` |
 | atributo `custom:role` (o guia também cita `custom:perfil`, que é um erro) | `custom:role` |
