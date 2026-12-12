@@ -1,16 +1,21 @@
 import * as cdk from "aws-cdk-lib/core";
 import * as s3 from "aws-cdk-lib/aws-s3";
+import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as iam from "aws-cdk-lib/aws-iam";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import { Construct } from "constructs";
 import * as path from "path";
 
+export interface ImagesProps {
+  table: dynamodb.ITable; // the Lambda saves the photo path (imageKey) on the product
+}
+
 export class Images extends Construct {
   public readonly bucket: s3.Bucket;
   public readonly uploadFunction: NodejsFunction;
 
-  constructor(scope: Construct, id: string) {
+  constructor(scope: Construct, id: string, props: ImagesProps) {
     super(scope, id);
 
     // Separate private bucket: sellers can write here, never in the site bucket
@@ -36,7 +41,7 @@ export class Images extends Construct {
       runtime: lambda.Runtime.NODEJS_22_X,
       timeout: cdk.Duration.seconds(10),
       memorySize: 128,
-      environment: { BUCKET_NAME: this.bucket.bucketName },
+      environment: { BUCKET_NAME: this.bucket.bucketName, TABLE_NAME: props.table.tableName },
       // @aws-sdk/s3-presigned-post is not part of the Lambda runtime, so the SDK is bundled with the code
       bundling: { externalModules: [] },
     });
@@ -49,5 +54,8 @@ export class Images extends Construct {
         resources: [this.bucket.arnForObjects("products/*")],
       }),
     );
+
+    // And it can only update an existing item (to save the imageKey), nothing else
+    props.table.grant(this.uploadFunction, "dynamodb:UpdateItem");
   }
 }

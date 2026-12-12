@@ -47,7 +47,7 @@ O usuário **reinicia o chat ao fim de cada fase**, então o registro precisa es
 - **Nada além do guia, a não ser duas correções** que fazem o cadastro funcionar:
   1. `userPool.addTrigger(POST_CONFIRMATION, ...)`: o guia esquece de ligar a Lambda ao Cognito;
   2. a Lambda lê `custom:role`: o guia cria `role` mas lê `custom:perfil`, que não existe.
-  Acréscimos aprovados pelo usuário: `autoDeleteObjects` nos buckets do site e de imagens, para o `cdk destroy` funcionar com arquivos dentro; no bucket de imagens, CORS só para `POST` e POST pré-assinado com limite de 2 MB e só imagens.
+  Acréscimos aprovados pelo usuário: `autoDeleteObjects` nos buckets do site e de imagens, para o `cdk destroy` funcionar com arquivos dentro; no bucket de imagens, CORS só para `POST` e POST pré-assinado com limite de 2 MB e só imagens; na API, CORS, throttling (10 req/s), `imageKey` gravado no produto e categorias fixas.
   Sem testes automatizados, sem retenção de log customizada, sem tags. Antes de acrescentar algo que o guia não pede, **pergunte**.
 - **Custo mínimo.** A conta AWS é do usuário e **não tem créditos**.
   - **Nenhum deploy até a rodada final de testes.** Tudo que precisa de conta fica para o fim. Até lá, valide só localmente.
