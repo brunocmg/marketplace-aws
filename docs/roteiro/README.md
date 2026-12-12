@@ -4,7 +4,9 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 
 ## Onde paramos (11/12/2026)
 
-- **Fase 2 fechada** (11/12). Próxima etapa: **Fase 3.1, extensão da tabela** (carrinho em `PK=USER#<sub>` / `SK=CART#<productId>`, pedidos em `SK=ORDER#<orderId>` e um GSI por status do pedido, que leva a capacidade a 15/15). Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
+- **Fase 3 em andamento.** Feito: **3.1** (11/12), o GSI `StatusIndex` (`status` + `createdAt`, 5/5) na `Database`. Carrinho (`PK=USER#<sub>` / `SK=CART#<productId>`) e pedidos (`SK=ORDER#<orderId>`) são só um formato de chave e não mudam a tabela. Capacidade total: 15/15 de 25/25.
+- **Próxima etapa: Fase 3.2, Lambda de pedidos** (recebe a finalização do carrinho, grava o pedido `PENDING` e publica no SQS, sem processar pagamento). Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
+- **Fase 2 fechada** (11/12).
 - **O que a Fase 2 entregou:**
   - **2.1** `Database` (`lib/constructs/database.ts`): tabela `Marketplace` (`PK`/`SK`, provisionada 5/5) e GSI `CategoryIndex` (`category` + `SK`, 5/5). Total 10/10 de 25/25.
   - **2.2** `Images` (`lib/constructs/images.ts`): bucket privado (CORS só `POST`, `autoDeleteObjects`) e a Lambda `ImageUpload` (`lambda/image-upload/`), que gera um POST pré-assinado de 5 min (até 2 MB, só JPEG/PNG/WebP) em `products/<sellerId>/<productId>/`. Só tem `s3:PutObject` em `products/*`.
@@ -32,6 +34,7 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 | Acréscimos da API (11/12) | Aprovados pelo usuário além do guia: **CORS** (obrigatório para o site chamar a API), **throttling** de 10 req/s (a HTTP API é paga por requisição), **foto ligada ao produto** (`imageKey`) e **categorias fixas** (`electronics`, `fashion`, `home`, `books`, `sports`, `other`). O detalhe do produto usa os dados da lista: continuam só os 3 endpoints do guia. |
 | Fotos na vitrine (11/12) | Aprovado pelo usuário além do guia: o CloudFront do site ganhou o caminho `products/*`, que busca no bucket de imagens com OAC. O bucket continua privado, as fotos têm cache e HTTPS e ficam no free tier do CloudFront. |
 | Arquivo de variáveis do front (11/12) | `frontend/.env` (fora do Git pelo `.gitignore` da raiz) + `frontend/.env.example` no Git, por preferência do usuário: é o padrão mais reconhecido, e um `.env` commitado pareceria vazamento. O site é estático, então as variáveis são lidas só no `npm run build`, na máquina de quem publica. |
+| Ordem do `StatusIndex` (11/12) | Escolha do usuário: sort key `createdAt` (data ISO 8601, que ordenada como texto fica em ordem de tempo). Os pedidos de um status saem do mais antigo para o mais novo, como uma fila. A outra opção era `SK` (`ORDER#<orderId>`), mas o id é aleatório e não daria ordem útil. |
 | Uma Lambda por função (11/12) | `ListProducts` só lê, `CreateProduct` só grava e `ImageUpload` só atualiza: cada uma tem apenas a ação do DynamoDB de que precisa (least privilege da Fase 0.1). |
 | O que vai além do guia (27/11) | **Só duas correções** necessárias para o cadastro funcionar (detalhes abaixo). Sem testes automatizados e sem retenção de log extra. |
 | Itens pagos (27/11 e 08/12) | Route 53: código pronto e desligado, **sem domínio** (não será testado). Fase 6: código pronto e desligado, testada por poucas horas no fim e destruída. |
@@ -81,8 +84,8 @@ Depois: confirmar a assinatura no e-mail "AWS Notification - Subscription Confir
 ### Fase 3: Carrinho e Pedidos
 | # | Item do guia | Como fica aqui | Status |
 |---|---|---|---|
-| 3.1 | Mesma tabela: `PK=USER#…`, `SK=CART#<productId>` e `SK=ORDER#<orderId>`, GSI por status do pedido | Novo GSI na `Database` | ⏳ |
-| 3.2 | Lambda de pedidos: grava `PENDING` e publica no SQS | Lambda `orders` | ⬜ |
+| 3.1 | Mesma tabela: `PK=USER#…`, `SK=CART#<productId>` e `SK=ORDER#<orderId>`, GSI por status do pedido | GSI `StatusIndex` (`status` + `createdAt`, 5/5) na `Database`; carrinho e pedidos não mudam a tabela | ✅ código / 🔒 deploy |
+| 3.2 | Lambda de pedidos: grava `PENDING` e publica no SQS | Lambda `orders` | ⏳ |
 | 3.3 | Tela de checkout | `frontend/` | ⬜ |
 
 ### Fase 4: Processamento Assíncrono
