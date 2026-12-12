@@ -47,7 +47,7 @@ O usuário **reinicia o chat ao fim de cada fase**, então o registro precisa es
 - **Nada além do guia, a não ser duas correções** que fazem o cadastro funcionar:
   1. `userPool.addTrigger(POST_CONFIRMATION, ...)`: o guia esquece de ligar a Lambda ao Cognito;
   2. a Lambda lê `custom:role`: o guia cria `role` mas lê `custom:perfil`, que não existe.
-  Acréscimos aprovados pelo usuário: `autoDeleteObjects` nos buckets do site e de imagens, para o `cdk destroy` funcionar com arquivos dentro; no bucket de imagens, CORS só para `POST` e POST pré-assinado com limite de 2 MB e só imagens; na API, CORS, throttling (10 req/s), `imageKey` gravado no produto e categorias fixas; fotos entregues pelo CloudFront do site (`products/*` → bucket de imagens, com OAC); carrinho na tabela com as rotas `GET /cart`, `PUT /cart/{productId}` e `DELETE /cart/{productId}` (até 20 produtos, 10 unidades de cada); a fila SQS criada já na 3.2; "My orders" (`GET /orders` + tela); "Sign in to buy" para visitantes.
+  Acréscimos aprovados pelo usuário: `autoDeleteObjects` nos buckets do site e de imagens, para o `cdk destroy` funcionar com arquivos dentro; no bucket de imagens, CORS só para `POST` e POST pré-assinado com limite de 2 MB e só imagens; na API, CORS, throttling (10 req/s), `imageKey` gravado no produto e categorias fixas; fotos entregues pelo CloudFront do site (`products/*` → bucket de imagens, com OAC); carrinho na tabela com as rotas `GET /cart`, `PUT /cart/{productId}` e `DELETE /cart/{productId}` (até 20 produtos, 10 unidades de cada); a fila SQS criada já na 3.2; DLQ da fila de pedidos (3 tentativas, 14 dias); "My orders" (`GET /orders` + tela); "Sign in to buy" para visitantes.
   O usuário quer que você **recomende** acréscimos que valham a pena para o portfólio (com o motivo), mas sempre perguntando antes. Todo acréscimo aprovado vai para a tabela "Decisões" do roteiro: ela alimenta a seção de adições do README do portfólio (guia original primeiro, depois as adições; em inglês e depois em português).
   Sem testes automatizados, sem retenção de log customizada, sem tags. Antes de acrescentar algo que o guia não pede, **pergunte**.
 - **Custo mínimo.** A conta AWS é do usuário e **não tem créditos**.
@@ -70,7 +70,7 @@ lib/constructs/frontend.ts          Fase 1.2: bucket S3 privado + CloudFront com
 lib/constructs/database.ts          Fases 2.1 e 3.1: tabela Marketplace (PK/SK, 5/5) + GSIs CategoryIndex e StatusIndex (status + createdAt), 5/5 cada = 15/15
 lib/constructs/images.ts            Fase 2.2: bucket de fotos privado, Lambda ImageUpload e o caminho products/* no CloudFront
 lib/constructs/api.ts               Fases 2.3 e 3.2: HTTP API com Cognito Authorizer, throttling, CORS e as Lambdas de produtos, carrinho e pedidos
-lib/constructs/queue.ts             Fase 3.2 (item 4.1 do guia): fila SQS marketplace-orders (OrdersQueue); DLQ e consumidor na Fase 4
+lib/constructs/queue.ts             Fase 3.2 (item 4.1 do guia): fila SQS marketplace-orders (OrdersQueue) + DLQ marketplace-orders-dlq (Fase 4.1)
 lambda/post-confirmation/index.ts   coloca o usuário no grupo customer ou seller
 lambda/shared/                      utilitários das Lambdas da API: http.ts (respostas, grupos), products.ts (chaves, categorias) e orders.ts (chaves USER#/CART#/ORDER#, limites)
 lambda/list-products/index.ts       GET /products (pública): filtros category/sellerId, Scan paginado sem filtro
