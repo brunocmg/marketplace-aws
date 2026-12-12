@@ -2,15 +2,20 @@ import * as cdk from "aws-cdk-lib/core";
 import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as iam from "aws-cdk-lib/aws-iam";
+import * as sns from "aws-cdk-lib/aws-sns";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import { Construct } from "constructs";
 import * as path from "path";
+
+export interface AuthProps {
+  orderApprovedTopic: sns.ITopic; // Phase 4.3: customers are subscribed at sign-up
+}
 
 export class Auth extends Construct {
   public readonly userPool: cognito.UserPool;
   public readonly userPoolClient: cognito.UserPoolClient;
 
-  constructor(scope: Construct, id: string) {
+  constructor(scope: Construct, id: string, props: AuthProps) {
     super(scope, id);
 
     const postConfirmation = new NodejsFunction(this, "PostConfirmation", {
@@ -18,7 +23,16 @@ export class Auth extends Construct {
       runtime: lambda.Runtime.NODEJS_22_X,
       timeout: cdk.Duration.seconds(10),
       memorySize: 128,
+      environment: { ORDER_APPROVED_TOPIC_ARN: props.orderApprovedTopic.topicArn },
     });
+
+    // Phase 4.3: can subscribe e-mails to this one topic, nothing else
+    postConfirmation.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["sns:Subscribe"],
+        resources: [props.orderApprovedTopic.topicArn],
+      }),
+    );
 
     this.userPool = new cognito.UserPool(this, "UserPool", {
       userPoolName: "marketplace-users",
