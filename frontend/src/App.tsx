@@ -8,8 +8,10 @@ import {
 } from "aws-amplify/auth";
 import Showcase from "./Showcase";
 import SellerForm from "./SellerForm";
+import Cart from "./Cart";
+import Orders from "./Orders";
 
-type Screen = "showcase" | "sell" | "signIn" | "signUp" | "confirm";
+type Screen = "showcase" | "sell" | "cart" | "orders" | "signIn" | "signUp" | "confirm";
 type Role = "customer" | "seller";
 
 export default function App() {
@@ -25,6 +27,7 @@ export default function App() {
   const [error, setError] = useState("");
 
   const isSeller = groups.includes("seller");
+  const isCustomer = groups.includes("customer");
 
   // Reads the ID token (the JWT): who the user is (sub, e-mail) and the groups Cognito put inside it
   async function loadSession() {
@@ -107,6 +110,16 @@ export default function App() {
               Sell
             </button>
           )}
+          {isCustomer && (
+            <>
+              <button type="button" onClick={() => go("cart")}>
+                Cart
+              </button>
+              <button type="button" onClick={() => go("orders")}>
+                My orders
+              </button>
+            </>
+          )}
           {signedIn ? (
             <>
               <span className="who">
@@ -125,9 +138,23 @@ export default function App() {
       </header>
 
       <main>
-        {screen === "showcase" && <Showcase mySellerId={isSeller ? userId : undefined} />}
+        {screen === "showcase" && (
+          <Showcase
+            mySellerId={isSeller ? userId : undefined}
+            canBuy={isCustomer}
+            signedIn={signedIn}
+            onSignIn={() => go("signIn")}
+            onOpenCart={() => go("cart")}
+          />
+        )}
 
         {screen === "sell" && isSeller && <SellerForm />}
+
+        {screen === "cart" && isCustomer && (
+          <Cart onBrowse={() => go("showcase")} onOpenOrders={() => go("orders")} />
+        )}
+
+        {screen === "orders" && isCustomer && <Orders />}
 
         {screen === "signIn" && (
           <form className="narrow" onSubmit={handleSignIn}>

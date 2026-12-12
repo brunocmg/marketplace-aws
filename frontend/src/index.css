@@ -138,6 +138,83 @@ textarea {
   margin: 0;
 }
 
+.link.inline {
+  display: inline;
+}
+
+.buy,
+.actions,
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.title-row {
+  justify-content: space-between;
+}
+
+/* Cart (checkout) */
+.cart,
+.orders {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cart-line {
+  display: grid;
+  grid-template-columns: 64px 1fr auto auto auto;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #eee;
+  padding-bottom: 12px;
+}
+
+.cart-line img,
+.cart-line .no-image {
+  width: 64px;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 4px;
+  font-size: 0.7rem;
+}
+
+.cart-info {
+  display: flex;
+  flex-direction: column;
+}
+
+/* My orders */
+.order {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.status {
+  font-size: 0.8rem;
+  font-weight: bold;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.status.pending {
+  background: #fff4d6;
+  color: #8a5a00;
+}
+
+.status.approved {
+  background: #dff3e4;
+  color: #1b7a2f;
+}
+
 .success {
   color: #1b7a2f;
 }

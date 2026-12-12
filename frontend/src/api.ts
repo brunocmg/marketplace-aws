@@ -92,3 +92,54 @@ export async function uploadImage(productId: string, file: File) {
   // S3 refuses files above 2 MB or of another type (the rules signed by the Lambda)
   if (!response.ok) throw new Error("The photo was refused (max 2 MB, JPEG/PNG/WebP)");
 }
+
+// ---------- Cart and orders (Phase 3, only customers) ----------
+
+export const MAX_QUANTITY = 10; // same limit as lambda/shared/orders.ts
+
+export interface CartItem {
+  productId: string;
+  sellerId: string;
+  name: string;
+  priceCents: number; // copied when added: only an estimate, the order uses the current price
+  imageKey?: string;
+  quantity: number;
+}
+
+export interface Cart {
+  items: CartItem[];
+  totalCents: number;
+}
+
+export type OrderStatus = "PENDING" | "APPROVED";
+
+export interface Order {
+  orderId: string;
+  status: OrderStatus;
+  items: { productId: string; sellerId: string; name: string; priceCents: number; quantity: number }[];
+  totalCents: number;
+  createdAt: string;
+}
+
+// Protected routes: same call, with the access token (and a JSON body when there is one)
+async function callSignedIn<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { ...(await authHeader()) };
+  if (body !== undefined) headers["content-type"] = "application/json";
+  return call<T>(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+}
+
+export const getCart = () => callSignedIn<Cart>("/cart", "GET");
+
+// PUT = "set": adds the product or replaces its quantity
+export const setCartItem = (productId: string, sellerId: string, quantity: number) =>
+  callSignedIn<CartItem>(`/cart/${productId}`, "PUT", { sellerId, quantity });
+
+export const removeCartItem = (productId: string) => callSignedIn<void>(`/cart/${productId}`, "DELETE");
+
+// Checkout: the API turns the cart into a PENDING order and empties the cart
+export const createOrder = () => callSignedIn<Order>("/orders", "POST");
+
+export const listOrders = () => callSignedIn<{ orders: Order[] }>("/orders", "GET");
+
+// The orderId is a long UUID: the first 8 characters are enough to show on screen
+export const shortId = (orderId: string) => orderId.slice(0, 8).toUpperCase();

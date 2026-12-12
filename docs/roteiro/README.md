@@ -7,7 +7,8 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 - **Fase 3 em andamento.**
   - **3.1** (11/12): GSI `StatusIndex` (`status` + `createdAt`, 5/5) na `Database`. Carrinho (`PK=USER#<sub>` / `SK=CART#<productId>`) e pedidos (`SK=ORDER#<orderId>`) são só um formato de chave e não mudam a tabela. Capacidade total: 15/15 de 25/25.
   - **3.2** (11/12): fila simples `marketplace-orders` (`lib/constructs/queue.ts`, classe `OrdersQueue`; DLQ e consumidor ficam para a Fase 4). Carrinho na tabela, com as rotas `GET /cart` (`GetCart`), `PUT /cart/{productId}` (`SetCartItem`, corpo `{ sellerId, quantity }`, guarda cópia de nome/preço/foto só para exibir) e `DELETE /cart/{productId}` (`RemoveCartItem`). `POST /orders` (`CreateOrder`): lê o carrinho, busca o **preço atual** de cada produto (`BatchGet`), grava o pedido `PENDING` e esvazia o carrinho numa **transação** e publica `{ orderId, userId, totalCents }` na fila. Tudo só para o grupo `customer`. Chaves em `lambda/shared/orders.ts`.
-- **Próxima etapa: Fase 3.3, tela de checkout** (revisão do carrinho e confirmação, chamando `POST /orders`; inclui o botão "Add to cart" na vitrine). Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
+  - **3.3** (12/12): no detalhe da vitrine, "Add to cart" com quantidade (clientes) e "Sign in to buy" (visitantes). Nova tela `Cart.tsx` (checkout: trocar quantidade, remover, total estimado, "Place order" e o comprovante com o status `PENDING`). Acréscimo aprovado: **"My orders"** (`GET /orders`, Lambda `ListOrders`, tela `Orders.tsx` com "Refresh"), para ver o `PENDING` virar `APPROVED` depois da Fase 4. Cabeçalho com "Cart" e "My orders" para clientes. Validado com `npm run build`, `tsc` e `cdk synth` (sem teste visual: as telas dependem da API implantada).
+- **Próxima etapa: fechamento da Fase 3** (conferir o README, glossário com os conceitos novos, estrutura no `CLAUDE.md`, commit `docs: ...` e chat novo). Depois, Fase 4.1 (DLQ na fila).
 - **Fase 2 fechada** (11/12).
 - **O que a Fase 2 entregou:**
   - **2.1** `Database` (`lib/constructs/database.ts`): tabela `Marketplace` (`PK`/`SK`, provisionada 5/5) e GSI `CategoryIndex` (`category` + `SK`, 5/5). Total 10/10 de 25/25.
@@ -18,11 +19,13 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 - **Antes disso:** Fase 0.2 (esqueleto CDK) e Fase 0.3 em código (`BillingGuard`).
 - **Nada foi implantado.** Custo até agora: zero.
 - **Rodada final (🔒 conta, ordem obrigatória):** Fase 0.1 (usuário IAM + perfil da CLI) → `cdk bootstrap` → `cdk deploy BillingGuard -c alertEmail=...` e ativar Billing Alerts no console → demais stacks → testes → `cdk destroy`.
-  - **Mídias do portfólio:** o usuário quer os melhores prints e vídeo possíveis para o README e o LinkedIn. Antes dos testes, decidir como popular o catálogo (ex.: script de seed com um JSON de produtos, que é além do guia e precisa de aprovação).
+  - **README do portfólio (plano do usuário, 12/12):** primeiro o projeto como o guia original pede, depois uma seção com as adições feitas (ver "Decisões"); versão em inglês e, em seguida, em português.
+  - **Mídias do portfólio:** o usuário quer os melhores prints e vídeo possíveis para o README e o LinkedIn. Um bom momento para o vídeo: o pedido saindo de `PENDING` para `APPROVED` em "My orders". Antes dos testes, decidir como popular o catálogo (ex.: script de seed com um JSON de produtos, que é além do guia e precisa de aprovação).
   - **Publicar o site:** copiar `frontend/.env.example` para `frontend/.env` e preencher com os outputs (`UserPoolId`, `UserPoolClientId`, `ApiUrl`; `VITE_IMAGES_URL` só para ver fotos no `npm run dev`); `npm run build` em `frontend/`; `aws s3 sync frontend/dist s3://<SiteBucketName>`; abrir o `SiteUrl`.
   - Testes da Fase 1: Passos F/G (o `AccessDeniedException` proposital, depois a política IAM); cadastrar cliente e vendedor e conferir o grupo no cabeçalho do site.
   - Testes da Fase 2.3: `curl "$API_URL/products"` deve devolver `{"products":[],"nextCursor":null}`; um `POST /products` sem token deve dar `401` (barrado pelo authorizer); como cliente, deve dar `403`; como vendedor, `201`.
   - Testes da Fase 3.2: como cliente, `PUT /cart/{productId}`, `GET /cart`, `DELETE /cart/{productId}`; `POST /orders` com carrinho vazio deve dar `400`, com itens deve dar `201` com `status: PENDING`, esvaziar o carrinho e deixar uma mensagem na fila (console do SQS → "Send and receive messages" → "Poll for messages"); como vendedor, deve dar `403`.
+  - Testes da Fase 3.3: sem login, o detalhe mostra "Sign in to buy"; como vendedor, nenhum botão de compra; como cliente, "Add to cart", trocar quantidade e remover no carrinho, "Place order" mostra o comprovante `PENDING` e "My orders" lista o pedido (mais novo primeiro).
   - Testes da Fase 2.4: como vendedor, criar produtos com e sem foto (testar também uma foto acima de 2 MB, que o S3 deve recusar); conferir a vitrine sem login, os filtros de categoria e vendedor, o "Load more" e o detalhe; como cliente, conferir que o botão "Sell" não aparece.
 
 ## Decisões
@@ -41,6 +44,8 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 | Carrinho na tabela (11/12) | Escolha do usuário: o carrinho mora na tabela (como a 3.1 modela), com 3 rotas além do guia: `GET /cart`, `PUT /cart/{productId}` e `DELETE /cart/{productId}`. Limites: até 20 produtos diferentes e 10 unidades de cada, para o checkout caber numa transação do DynamoDB. A outra opção (carrinho só no navegador) deixaria os itens `CART#` sem uso. |
 | Fila na 3.2 (11/12) | Escolha do usuário: a fila simples nasce na 3.2, porque a Lambda de pedidos já publica nela. A Fase 4 acrescenta a DLQ e o consumidor. Criptografia gerenciada pelo SQS (grátis, sem KMS). |
 | Checkout seguro (11/12) | O pedido usa o **preço atual** do produto, nunca o do navegador nem o copiado no carrinho. Pedido gravado e carrinho esvaziado numa **transação** (tudo ou nada); cada linha do carrinho confere a quantidade lida, então clique duplo ou carrinho alterado no meio dá `409`. Limite conhecido: se o envio à fila falhar depois da transação, o pedido fica `PENDING` sem mensagem (em produção: DynamoDB Streams ou o padrão *outbox*, bom tópico para "o que eu faria diferente"). |
+| "Sign in to buy" (12/12) | Escolha do usuário: o visitante sem login vê no detalhe do produto um botão que leva ao login. Vendedores não veem botão de compra. |
+| "My orders" (12/12) | Aprovado pelo usuário além do guia: `GET /orders` (Lambda `ListOrders`, só `Query` na gaveta do usuário) e a tela `Orders.tsx` com "Refresh". Sem ela, o cliente só saberia do status pelo e-mail da Fase 4; com ela, o processamento assíncrono fica visível (bom para o vídeo do portfólio). Lista sem paginação, ordenada por `createdAt` na Lambda (o `orderId` é aleatório). |
 | Uma Lambda por função (11/12) | `ListProducts` só lê, `CreateProduct` só grava e `ImageUpload` só atualiza: cada uma tem apenas a ação do DynamoDB de que precisa (least privilege da Fase 0.1). |
 | O que vai além do guia (27/11) | **Só duas correções** necessárias para o cadastro funcionar (detalhes abaixo). Sem testes automatizados e sem retenção de log extra. |
 | Itens pagos (27/11 e 08/12) | Route 53: código pronto e desligado, **sem domínio** (não será testado). Fase 6: código pronto e desligado, testada por poucas horas no fim e destruída. |
@@ -92,7 +97,7 @@ Depois: confirmar a assinatura no e-mail "AWS Notification - Subscription Confir
 |---|---|---|---|
 | 3.1 | Mesma tabela: `PK=USER#…`, `SK=CART#<productId>` e `SK=ORDER#<orderId>`, GSI por status do pedido | GSI `StatusIndex` (`status` + `createdAt`, 5/5) na `Database`; carrinho e pedidos não mudam a tabela | ✅ código / 🔒 deploy |
 | 3.2 | Lambda de pedidos: grava `PENDING` e publica no SQS | Fila `OrdersQueue` (`lib/constructs/queue.ts`), Lambdas do carrinho (`GetCart`, `SetCartItem`, `RemoveCartItem`) e `CreateOrder` (`POST /orders`) | ✅ código / 🔒 deploy |
-| 3.3 | Tela de checkout | `frontend/` | ⏳ |
+| 3.3 | Tela de checkout | "Add to cart"/"Sign in to buy" em `Showcase.tsx`, checkout em `Cart.tsx` e, além do guia, "My orders" (`Orders.tsx` + `GET /orders`) | ✅ código / 🔒 teste real |
 
 ### Fase 4: Processamento Assíncrono
 | # | Item do guia | Como fica aqui | Status |

@@ -64,6 +64,10 @@ export class Api extends Construct {
     );
     props.ordersQueue.grantSendMessages(createOrder); // can publish, cannot read or delete messages
 
+    // "My orders" (beyond the guide, approved): lets the customer follow the status
+    const listOrders = apiFunction("ListOrders", "list-orders");
+    props.table.grant(listOrders, "dynamodb:Query"); // opens only the user's drawer
+
     // HTTP API: the "building lobby". Simpler and cheaper than the REST API
     const httpApi = new apigw.HttpApi(this, "HttpApi", {
       apiName: "marketplace-api",
@@ -146,6 +150,13 @@ export class Api extends Construct {
       path: "/orders",
       methods: [apigw.HttpMethod.POST],
       integration: new HttpLambdaIntegration("CreateOrderIntegration", createOrder),
+      authorizer,
+    });
+
+    httpApi.addRoutes({
+      path: "/orders",
+      methods: [apigw.HttpMethod.GET],
+      integration: new HttpLambdaIntegration("ListOrdersIntegration", listOrders),
       authorizer,
     });
   }
