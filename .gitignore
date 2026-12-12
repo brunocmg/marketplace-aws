@@ -8,3 +8,10 @@ node_modules
 cdk.out
 
 .env
+
+# Terraform (Phase 6): plugins, state (may hold secrets and account IDs) and variable files
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log

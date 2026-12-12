@@ -4,7 +4,10 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 
 ## Onde paramos (12/12/2026)
 
-- **Fase 5 fechada** (12/12). Próxima etapa: **Fase 6, bônus opcional**: um segundo ambiente em **Terraform** (workspace separado) com ECS/Fargate em subnet pública (sem NAT) e RDS Single-AZ. Pela decisão "Itens pagos", o código fica pronto e **nunca é aplicado por padrão**; o usuário testa por poucas horas no fim e roda `terraform destroy`. Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
+- **Fase 6 em andamento** (bônus opcional): um segundo ambiente em **Terraform** (pasta `terraform/`, estado próprio) com ECS/Fargate em subnet pública (sem NAT) e RDS Single-AZ. Pela decisão "Itens pagos", o código fica pronto e **nunca é aplicado por padrão**; o usuário testa por poucas horas no fim e roda `terraform destroy`. Dividida em 4 etapas: 6.1 rede → 6.2 banco → 6.3 container → 6.4 demo e destroy.
+  - **6.1** (12/12): rede em `terraform/network.tf`: VPC `10.0.0.0/16`, 2 subnets públicas (`10.0.1.0/24` e `10.0.2.0/24`, em 2 zonas, porque o RDS exige), Internet Gateway (grátis, no lugar do NAT) e tabela de rotas `0.0.0.0/0` → gateway. Provider AWS `~> 6.0` sem região fixa (vem do perfil da CLI, como no CDK). Estado local, fora do Git (`.gitignore`); o `.terraform.lock.hcl` vai para o Git. Validado com `terraform init`, `fmt -check` e `validate`. Custo da etapa: zero.
+  - **Próxima etapa: 6.2, o banco RDS Single-AZ.** Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**. Ainda em aberto (decidir até a 6.3): o que o container roda.
+- **Fase 5 fechada** (12/12).
 - **O que a Fase 5 entregou:**
   - **5.1** (12/12): o CloudFront do site já estava na frente do S3 desde a 1.2. Parte opcional do guia, escolhida pelo usuário: o mesmo CloudFront agora também atende a API no caminho `api/*` (sem cache, com `Authorization` e *query string* repassados, só HTTPS e todos os métodos). O *stage* da HTTP API passou de `$default` para `api`, então o caminho `/api/products` chega à rota `/products` sem reescrita. O frontend troca `VITE_API_URL` e `VITE_IMAGES_URL` por uma única `VITE_SITE_URL` (vazia depois do deploy). Validado com `tsc`, `cdk synth` e `npm run build`.
   - **5.2** (12/12): construct `Domain` (`lib/constructs/domain.ts`), **desligado**: só existe com `-c domain=...`. Cria a *hosted zone* (`PublicHostedZone`), o certificado HTTPS do ACM validado por DNS, o nome no CloudFront e os registros de alias A e AAAA; o `SiteUrl` passa a ser o domínio e sai o output `NameServers` (para o registrador). Com a flag, a stack principal vai para **us-east-1** (opção A, escolhida pelo usuário). Validado com `cdk synth` com e sem a flag: sem ela, os recursos são os mesmos de antes. Não entra nos testes.
@@ -54,6 +57,7 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 | Região com domínio (12/12) | Escolha do usuário (opção A) para a 5.2: o CloudFront só aceita certificados de **us-east-1**, então, com `-c domain=...`, a stack principal inteira vai para essa região e o certificado fica nela. Sem a flag, a região continua sendo a do perfil da CLI. A outra opção era uma stack só para o certificado com `crossRegionReferences` (mais uma stack e recursos auxiliares para um código que não vai rodar). A *hosted zone* é criada pelo CDK: quem comprar o domínio fora do Route 53 aponta o registrador para o output `NameServers`; se comprar pelo Route 53, a AWS cria uma zona sozinha, que precisaria ser apagada ou trocada. |
 | Dashboard (12/12) | Escolha do usuário: 7 gráficos em 3 linhas (Lambda, DynamoDB, SQS), com as 10 Lambdas como linhas do mesmo gráfico, em vez de um gráfico por Lambda. Só métricas que os serviços já mandam: custo zero (free tier de 3 dashboards de até 50 métricas). A capacidade do DynamoDB é mostrada por segundo, para comparar com o provisionado (5/5); os GSIs têm capacidade própria e ficaram fora do gráfico. |
 | Alarme da DLQ (12/12) | Aprovado pelo usuário além do guia: alarme `marketplace-orders-dlq-not-empty`, que dispara com **1** mensagem na DLQ (um pedido travado que ninguém vai processar sozinho). E-mail por um tópico SNS próprio (`Marketplace alerts`), com o endereço vindo de `-c alertEmail=...`, igual ao `BillingGuard`; sem a flag, o alarme só aparece no painel. Usa 2 dos 10 alarmes grátis (com o de cobrança). Limite conhecido: o SQS para de mandar métricas de uma fila parada há 6 horas, e o alarme volta a "OK" mesmo com a mensagem lá; o e-mail já terá sido enviado. |
+| Terraform separado (12/12) | O "workspace separado" do guia virou uma **pasta própria** (`terraform/`) com **estado local** próprio, sem misturar com o CDK. Nada de *backend* remoto (bucket S3 de estado): o ambiente vive poucas horas e é destruído. O arquivo de estado pode guardar senhas e IDs da conta, então fica fora do Git, junto com `.terraform/` e `*.tfvars`. Seguindo a regra "sem tags", os recursos não têm a tag `Name` e aparecem sem nome no console. |
 | Uma Lambda por função (11/12) | `ListProducts` só lê, `CreateProduct` só grava e `ImageUpload` só atualiza: cada uma tem apenas a ação do DynamoDB de que precisa (least privilege da Fase 0.1). |
 | O que vai além do guia (27/11) | **Só duas correções** necessárias para o cadastro funcionar (detalhes abaixo). Sem testes automatizados e sem retenção de log extra. |
 | Itens pagos (27/11 e 08/12) | Route 53: código pronto e desligado, **sem domínio** (não será testado). Fase 6: código pronto e desligado, testada por poucas horas no fim e destruída. |
@@ -124,10 +128,15 @@ Depois: confirmar a assinatura no e-mail "AWS Notification - Subscription Confir
 ### Fase 6: Bônus opcional (VPC/ECS/RDS)
 | # | Item do guia | Como fica aqui | Status |
 |---|---|---|---|
-| 6 | Terraform em workspace separado: ECS/Fargate em subnet pública + RDS Single-AZ, `terraform destroy` logo depois | Pasta `terraform/`, nunca aplicada por padrão | ⏳ 💲 |
+| 6 | Terraform em workspace separado: ECS/Fargate em subnet pública + RDS Single-AZ, `terraform destroy` logo depois | Pasta `terraform/`, nunca aplicada por padrão, dividida em 4 etapas (abaixo) | 💲 |
+| 6.1 | Rede: subnet pública, sem NAT | `terraform/network.tf`: VPC `10.0.0.0/16`, 2 subnets públicas em 2 zonas, Internet Gateway e tabela de rotas; `versions.tf` (provider AWS `~> 6.0`) e `outputs.tf` | ✅ código / 🔒 apply |
+| 6.2 | RDS Single-AZ | Banco relacional nas subnets da 6.1 | ⏳ 💲 |
+| 6.3 | ECS/Fargate com IP próprio | Container na subnet pública | ⬜ 💲 |
+| 6.4 | Demo, prints, README e `terraform destroy` | Na rodada final | ⬜ 🔒 💲 |
 
 ## Como validar sem conta
 - `npx tsc` confere os tipos.
 - `npx cdk synth` gera o CloudFormation sem credenciais (a stack principal só fixa a região, sem conta, e só com `-c domain=...`).
 - `npx cdk synth -c domain=example.com` confere o código do domínio próprio (Fase 5.2) sem ligá-lo de verdade.
 - O frontend roda localmente com `npm run dev` e é conferido com `npm run build`.
+- Fase 6: em `terraform/`, `terraform init` (só baixa o provider), `terraform fmt -check` e `terraform validate`, sem conta. O `plan` e o `apply` precisam de conta e ficam para a rodada final.
