@@ -8,16 +8,25 @@ import { Api } from './constructs/api';
 import { OrdersQueue } from './constructs/queue';
 import { Payment } from './constructs/payment';
 import { Notifications } from './constructs/notifications';
+import { Domain } from './constructs/domain';
+
+export interface ServerlessMarketplaceStackProps extends cdk.StackProps {
+  domain?: string; // Phase 5.2: custom domain, only with `-c domain=...` (off in this project)
+}
 
 export class ServerlessMarketplaceStack extends cdk.Stack {
-  constructor(scope: Construct, id: string, props?: cdk.StackProps) {
+  constructor(scope: Construct, id: string, props: ServerlessMarketplaceStackProps = {}) {
     super(scope, id, props);
 
     const notifications = new Notifications(this, 'Notifications');
     const auth = new Auth(this, 'Auth', {
       orderApprovedTopic: notifications.orderApprovedTopic,
     });
-    const frontend = new Frontend(this, 'Frontend');
+    const domain = props.domain ? new Domain(this, 'Domain', { domainName: props.domain }) : undefined;
+    const frontend = new Frontend(this, 'Frontend', {
+      customDomain: domain && { domainName: domain.domainName, certificate: domain.certificate },
+    });
+    domain?.pointTo(frontend.distribution);
     const database = new Database(this, 'Database');
     const images = new Images(this, 'Images', {
       table: database.table,
@@ -40,7 +49,15 @@ export class ServerlessMarketplaceStack extends cdk.Stack {
 
     new cdk.CfnOutput(this, 'UserPoolId', { value: auth.userPool.userPoolId });
     new cdk.CfnOutput(this, 'UserPoolClientId', { value: auth.userPoolClient.userPoolClientId });
-    new cdk.CfnOutput(this, 'SiteUrl', { value: `https://${frontend.distribution.distributionDomainName}` });
+    new cdk.CfnOutput(this, 'SiteUrl', {
+      value: `https://${domain ? domain.domainName : frontend.distribution.distributionDomainName}`,
+    });
+    if (domain) {
+      // Goes in the domain registrar, so the internet finds the hosted zone
+      new cdk.CfnOutput(this, 'NameServers', {
+        value: cdk.Fn.join(', ', domain.zone.hostedZoneNameServers!),
+      });
+    }
     new cdk.CfnOutput(this, 'SiteBucketName', { value: frontend.bucket.bucketName });
     new cdk.CfnOutput(this, 'ApiUrl', { value: api.url });
   }

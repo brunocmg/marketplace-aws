@@ -11,4 +11,11 @@ new BillingGuardStack(app, 'BillingGuard', {
   alertEmail: app.node.tryGetContext('alertEmail'),
 });
 
-new ServerlessMarketplaceStack(app, 'ServerlessMarketplace');
+// Phase 5.2: custom domain, off by default (this project has none). With `-c domain=...`
+// the stack goes to us-east-1, the only region whose certificates CloudFront accepts.
+// Without it, the region is the one of the AWS CLI profile.
+const domain = app.node.tryGetContext('domain');
+new ServerlessMarketplaceStack(app, 'ServerlessMarketplace', {
+  env: domain ? { region: 'us-east-1' } : undefined,
+  domain,
+});
