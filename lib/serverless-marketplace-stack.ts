@@ -13,7 +13,10 @@ export class ServerlessMarketplaceStack extends cdk.Stack {
     const auth = new Auth(this, 'Auth');
     const frontend = new Frontend(this, 'Frontend');
     const database = new Database(this, 'Database');
-    const images = new Images(this, 'Images', { table: database.table });
+    const images = new Images(this, 'Images', {
+      table: database.table,
+      distribution: frontend.distribution,
+    });
     const api = new Api(this, 'Api', {
       userPool: auth.userPool,
       userPoolClient: auth.userPoolClient,

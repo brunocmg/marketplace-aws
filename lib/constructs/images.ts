@@ -1,6 +1,8 @@
 import * as cdk from "aws-cdk-lib/core";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
+import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
+import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as iam from "aws-cdk-lib/aws-iam";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
@@ -9,6 +11,7 @@ import * as path from "path";
 
 export interface ImagesProps {
   table: dynamodb.ITable; // the Lambda saves the photo path (imageKey) on the product
+  distribution: cloudfront.Distribution; // the site CloudFront also delivers the photos
 }
 
 export class Images extends Construct {
@@ -57,5 +60,12 @@ export class Images extends Construct {
 
     // And it can only update an existing item (to save the imageKey), nothing else
     props.table.grant(this.uploadFunction, "dynamodb:UpdateItem");
+
+    // The showcase gets the photos from the same CloudFront as the site: <site>/products/...
+    // The OAC is the same "badge" as the site bucket: the bucket stays private and only
+    // accepts requests signed by this distribution. Free tier, with cache and HTTPS.
+    props.distribution.addBehavior("products/*", origins.S3BucketOrigin.withOriginAccessControl(this.bucket), {
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+    });
   }
 }

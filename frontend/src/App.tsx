@@ -6,34 +6,47 @@ import {
   signOut,
   signUp,
 } from "aws-amplify/auth";
+import Showcase from "./Showcase";
+import SellerForm from "./SellerForm";
 
-type Screen = "signIn" | "signUp" | "confirm" | "signedIn";
+type Screen = "showcase" | "sell" | "signIn" | "signUp" | "confirm";
 type Role = "customer" | "seller";
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>("signIn");
+  // The showcase is the home page: it opens without login
+  const [screen, setScreen] = useState<Screen>("showcase");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>("customer");
   const [code, setCode] = useState("");
+  const [signedIn, setSignedIn] = useState(false);
+  const [userId, setUserId] = useState("");
   const [groups, setGroups] = useState<string[]>([]);
   const [error, setError] = useState("");
 
-  // Reads the ID token (the JWT) and the groups Cognito put inside it
+  const isSeller = groups.includes("seller");
+
+  // Reads the ID token (the JWT): who the user is (sub, e-mail) and the groups Cognito put inside it
   async function loadSession() {
     const { tokens } = await fetchAuthSession();
     if (!tokens?.idToken) return false;
     const payload = tokens.idToken.payload;
     setEmail(String(payload.email));
+    setUserId(String(payload.sub)); // the same id the API uses as sellerId
     setGroups((payload["cognito:groups"] as string[] | undefined) ?? []);
-    setScreen("signedIn");
+    setSignedIn(true);
     return true;
   }
 
-  // If a session is already saved in the browser, skip the login screen
+  // If a session is already saved in the browser, the user is still signed in
   useEffect(() => {
     loadSession().catch(() => {});
   }, []);
+
+  function go(next: Screen) {
+    setError("");
+    setScreen(next);
+  }
 
   // Runs an action and shows its error on the screen, if any
   async function run(e: FormEvent, action: () => Promise<void>) {
@@ -70,66 +83,91 @@ export default function App() {
       if (!isSignedIn) throw new Error(`Next step required: ${nextStep.signInStep}`);
       setPassword("");
       await loadSession();
+      setScreen("showcase");
     });
 
-  const handleSignOut = (e: FormEvent) =>
-    run(e, async () => {
-      await signOut();
-      setGroups([]);
-      setScreen("signIn");
-    });
+  async function handleSignOut() {
+    await signOut();
+    setSignedIn(false);
+    setUserId("");
+    setGroups([]);
+    go("showcase");
+  }
 
   return (
-    <main>
-      <h1>Serverless Marketplace</h1>
-
-      {screen === "signIn" && (
-        <form onSubmit={handleSignIn}>
-          <h2>Sign in</h2>
-          <input type="email" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          <button type="submit">Sign in</button>
-          <button type="button" className="link" onClick={() => setScreen("signUp")}>
-            No account? Sign up
+    <>
+      <header>
+        <h1>Serverless Marketplace</h1>
+        <nav>
+          <button type="button" onClick={() => go("showcase")}>
+            Showcase
           </button>
-        </form>
-      )}
+          {isSeller && (
+            <button type="button" onClick={() => go("sell")}>
+              Sell
+            </button>
+          )}
+          {signedIn ? (
+            <>
+              <span className="who">
+                {email} ({groups.join(", ") || "no group"})
+              </span>
+              <button type="button" onClick={handleSignOut}>
+                Sign out
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => go("signIn")}>
+              Sign in
+            </button>
+          )}
+        </nav>
+      </header>
 
-      {screen === "signUp" && (
-        <form onSubmit={handleSignUp}>
-          <h2>Sign up</h2>
-          <input type="email" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <input type="password" placeholder="Password (8+ characters)" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-            <option value="customer">I want to buy (customer)</option>
-            <option value="seller">I want to sell (seller)</option>
-          </select>
-          <button type="submit">Create account</button>
-          <button type="button" className="link" onClick={() => setScreen("signIn")}>
-            Already have an account? Sign in
-          </button>
-        </form>
-      )}
+      <main>
+        {screen === "showcase" && <Showcase mySellerId={isSeller ? userId : undefined} />}
 
-      {screen === "confirm" && (
-        <form onSubmit={handleConfirm}>
-          <h2>Confirm your e-mail</h2>
-          <p>We sent a code to {email}.</p>
-          <input placeholder="Code" value={code} onChange={(e) => setCode(e.target.value)} required />
-          <button type="submit">Confirm</button>
-        </form>
-      )}
+        {screen === "sell" && isSeller && <SellerForm />}
 
-      {screen === "signedIn" && (
-        <form onSubmit={handleSignOut}>
-          <h2>Welcome!</h2>
-          <p>Signed in as {email}</p>
-          <p>Group: {groups.length ? groups.join(", ") : "none"}</p>
-          <button type="submit">Sign out</button>
-        </form>
-      )}
+        {screen === "signIn" && (
+          <form className="narrow" onSubmit={handleSignIn}>
+            <h2>Sign in</h2>
+            <input type="email" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <button type="submit">Sign in</button>
+            <button type="button" className="link" onClick={() => go("signUp")}>
+              No account? Sign up
+            </button>
+          </form>
+        )}
 
-      {error && <p className="error">{error}</p>}
-    </main>
+        {screen === "signUp" && (
+          <form className="narrow" onSubmit={handleSignUp}>
+            <h2>Sign up</h2>
+            <input type="email" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <input type="password" placeholder="Password (8+ characters)" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
+              <option value="customer">I want to buy (customer)</option>
+              <option value="seller">I want to sell (seller)</option>
+            </select>
+            <button type="submit">Create account</button>
+            <button type="button" className="link" onClick={() => go("signIn")}>
+              Already have an account? Sign in
+            </button>
+          </form>
+        )}
+
+        {screen === "confirm" && (
+          <form className="narrow" onSubmit={handleConfirm}>
+            <h2>Confirm your e-mail</h2>
+            <p>We sent a code to {email}.</p>
+            <input placeholder="Code" value={code} onChange={(e) => setCode(e.target.value)} required />
+            <button type="submit">Confirm</button>
+          </form>
+        )}
+
+        {error && <p className="error">{error}</p>}
+      </main>
+    </>
   );
 }

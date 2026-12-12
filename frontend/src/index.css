@@ -1,21 +1,65 @@
 body {
   font-family: system-ui, sans-serif;
-  max-width: 360px;
-  margin: 48px auto;
-  padding: 0 16px;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 16px 48px;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid #ddd;
+  margin-bottom: 24px;
+}
+
+header h1 {
+  font-size: 1.3rem;
+  margin: 0;
+}
+
+nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.who {
+  color: #555;
+  font-size: 0.9rem;
 }
 
 form {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  max-width: 420px;
+}
+
+form.narrow {
+  max-width: 360px;
+  margin: 0 auto;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 input,
 select,
+textarea,
 button {
   font: inherit;
   padding: 8px;
+}
+
+textarea {
+  min-height: 80px;
 }
 
 .link {
@@ -24,6 +68,78 @@ button {
   color: #0b5cad;
   cursor: pointer;
   padding: 0;
+  align-self: flex-start;
+}
+
+.filters {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.card {
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 12px;
+  cursor: pointer;
+}
+
+.card:hover {
+  border-color: #0b5cad;
+}
+
+.card h3 {
+  font-size: 1rem;
+  margin: 8px 0 4px;
+}
+
+.card img,
+.no-image {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.no-image {
+  display: grid;
+  place-items: center;
+  background: #f2f2f2;
+  color: #888;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 480px;
+}
+
+.detail img {
+  width: 100%;
+  border-radius: 8px;
+}
+
+.price {
+  font-weight: bold;
+  margin: 0;
+}
+
+.tag {
+  color: #555;
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.success {
+  color: #1b7a2f;
 }
 
 .error {
