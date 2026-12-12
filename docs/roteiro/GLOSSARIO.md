@@ -34,7 +34,7 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | **IAM** | O "controle de crachás" da AWS: quem pode fazer o quê. Por padrão, **tudo é proibido**. |
 | **Usuário IAM** | Um login seu, de desenvolvedor, para não usar a conta root no dia a dia (Fase 0.1, rodada final). |
 | **Role (de execução)** | A "identidade" com que um serviço roda. Toda Lambda tem a sua. |
-| **Política IAM** | A lista do que uma identidade pode fazer. A Lambda de pós-confirmação só pode `AdminAddUserToGroup`. |
+| **Política IAM** | A lista do que uma identidade pode fazer. A Lambda de pós-confirmação só pode `AdminAddUserToGroup` (e, desde a Fase 4.3, `sns:Subscribe` no tópico de pedidos). |
 | **Least privilege (menor privilégio)** | Dar só a permissão mínima necessária, nada além. |
 | **Cognito User Pool** | O cadastro de usuários: e-mail, senha, código de confirmação e login. |
 | **App Client** | A credencial que deixa o site falar com o User Pool. Sem secret, porque o site roda no navegador. |
@@ -90,7 +90,7 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | **Formato de chave como "combinado"** | O DynamoDB só exige `PK` e `SK`. Carrinho (`USER#<sub>` / `CART#<productId>`) e pedidos (`USER#<sub>` / `ORDER#<orderId>`) não mudaram a tabela: são um acordo que as Lambdas seguem (em `lambda/shared/orders.ts`). |
 | **Sort key do índice** | A ordem dos itens dentro de cada "gaveta" do índice. No `StatusIndex`, é o `createdAt`: os pedidos de um status saem do mais antigo para o mais novo, como uma fila de atendimento. |
 | **ISO 8601** | Formato de data `2026-12-12T14:30:00Z`. Ordenado como texto, fica em ordem de tempo; por isso serve de sort key. |
-| **SQS / fila** | O **trilho de comandas** da cozinha: a Lambda de pedidos pendura a mensagem "pedido criado" e responde na hora; quem processa (Fase 4) pega depois, no seu ritmo. Se o processador cair, a comanda continua no trilho. |
+| **SQS / fila** | O **trilho de comandas** da cozinha: a Lambda de pedidos pendura a mensagem "pedido criado" e responde na hora; quem processa (a `ProcessPayment`, Fase 4) pega depois, no seu ritmo. Se o processador cair, a comanda continua no trilho. |
 | **Assíncrono** | Quem pede não espera o trabalho terminar: recebe um "anotado" (o pedido `PENDING`) e o resultado chega depois. O contrário (síncrono) seria o cliente esperar o pagamento na tela. |
 | **Transação (`TransactWrite`)** | **Tudo ou nada**: o pedido é gravado **e** o carrinho é esvaziado juntos; se uma parte falha, nada acontece. Até 100 itens por transação (por isso o carrinho tem no máximo 20 produtos). |
 | **Condição (`ConditionExpression`)** | Uma regra que o DynamoDB confere antes de gravar ou apagar. No checkout, cada linha do carrinho precisa ter a mesma quantidade lida: clique duplo ou carrinho alterado no meio faz a transação falhar (`409`). |
@@ -101,12 +101,28 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | **Códigos HTTP usados** | `200` ok · `201` criado · `204` feito, sem conteúdo · `400` pedido inválido · `401` sem token · `403` sem permissão (grupo errado) · `404` não encontrado · `409` conflito (o carrinho mudou) · `503` ocupado, tente de novo. |
 | **Padrão *outbox* / DynamoDB Streams** | A solução de produção para um limite conhecido: se o envio à fila falhar depois da transação, o pedido fica `PENDING` sem mensagem. Com Streams, a própria gravação na tabela dispara o envio. Fica para o "o que eu faria diferente" do portfólio. |
 
+### Processamento assíncrono (Fase 4)
+| Termo | O que é |
+|---|---|
+| **DLQ (dead-letter queue)** | A "pasta do gerente": a comanda que falhou várias vezes sai do trilho e fica guardada ali (14 dias) para alguém analisar, em vez de ser tentada para sempre. A nossa é a `marketplace-orders-dlq`. |
+| **`maxReceiveCount` / redrive policy** | A regra da fila principal: "depois de **3** entregas sem sucesso, mova para a DLQ". Quem conta e move é o próprio SQS. |
+| **Event source mapping** | O **garçom da AWS** que vigia o trilho: lê a fila e chama a Lambda com as mensagens. Se a Lambda termina bem, ele apaga a mensagem; se dá erro, a mensagem volta para a fila. Ele consulta a fila mesmo vazia (são requisições, dentro do free tier). |
+| **`batchSize`** | Quantas mensagens o garçom entrega por chamada. Usamos **1**: a falha de um pedido não faz os outros serem tentados de novo. |
+| **Visibility timeout** | Enquanto a Lambda trabalha, a mensagem fica **escondida** dos outros leitores. Se esse tempo acabar antes do fim, ela é entregue de novo no meio do preparo. Regra da AWS: 6x o tempo máximo da Lambda (aqui, 60 s para 10 s). |
+| **Entrega "pelo menos uma vez"** | O SQS garante que a mensagem chega, mas **pode chegar duas vezes**. Quem consome precisa estar pronto para isso. |
+| **Idempotência** | Repetir a operação não muda o resultado. A `ProcessPayment` só aprova pedido que ainda está `PENDING`: na segunda chegada, ela vê que já está aprovado e ignora. |
+| **Pagamento simulado** | Não há cobrança: a Lambda espera 3 s e aprova. Um pagamento real (ex.: Stripe em modo de teste) fica como "próximos passos": só a Lambda mudaria. |
+| **SNS / tópico** | O **alto-falante**: quem publica fala uma vez, e o SNS repete para todos os inscritos. Nosso tópico é o `marketplace-order-approved`. |
+| **Inscrição (subscription) por e-mail** | Um endereço que recebe as mensagens do tópico. A AWS manda antes um e-mail "Subscription Confirmation", e **nada chega até a pessoa clicar** (proteção contra spam). |
+| **Filter policy / atributo da mensagem** | O filtro da inscrição: `{ userId: [<sub>] }`. A mensagem leva a etiqueta `userId`, e o SNS só entrega a quem tem o filtro igual. **Sem ele, todo cliente receberia os pedidos de todo mundo.** |
+| **"No máximo uma vez"** | O que escolhemos para o e-mail: se o envio ao SNS falhar depois da aprovação, a nova tentativa pula o pedido já `APPROVED` e o aviso se perde. Melhor perder um aviso raro do que repetir e-mails. |
+| **SES** | O serviço de e-mail "de verdade" da AWS, sem inscrição a confirmar. Seria a escolha em produção; fica para o "o que eu faria diferente". |
+
 ### Próximas fases (prévia)
 | Termo | O que é |
 |---|---|
-| **DLQ (dead-letter queue)** | A "fila dos problemas": mensagens que falharam várias vezes saem da fila principal e ficam ali para análise, em vez de travar tudo (Fase 4.1). |
-| **Event source mapping** | A ligação "fila → Lambda": a AWS lê a fila e chama a Lambda com as mensagens (Fase 4.2). |
-| **SNS** | Envio de notificações; na Fase 4, o e-mail "Seu pedido foi aprovado". |
+| **Dashboard do CloudWatch** | Um painel com gráficos de Lambda, DynamoDB e SQS (Fase 5.3), dentro do limite grátis de 10 métricas e 10 alarmes. |
+| **Alarme** | Uma regra do CloudWatch que avisa quando uma métrica passa de um valor (ex.: "tem mensagem na DLQ"). |
 | **Route 53** | DNS da AWS, para usar domínio próprio. **Não será usado** (sem domínio). |
 
 ## Nomes: guia (PT) → código (EN)
@@ -133,7 +149,11 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | telas: vitrine e cadastro do vendedor (Fase 2.4) | `frontend/src/Showcase.tsx`, `frontend/src/SellerForm.tsx`, cliente da API em `frontend/src/api.ts` |
 | status `PENDENTE` / `APROVADO` | `PENDING` / `APPROVED` |
 | GSI por status do pedido (Fase 3.1; o guia não dá nome) | `StatusIndex` (`status` + `createdAt`) em `lib/constructs/database.ts` |
-| fila SQS (Fase 4.1, criada na 3.2) | `lib/constructs/queue.ts`, classe `OrdersQueue`, `.queue`, nome `marketplace-orders` |
+| fila SQS (Fase 4.1, criada na 3.2) | `lib/constructs/queue.ts`, classe `OrdersQueue`, `.queue`, nome `marketplace-orders`; DLQ (além do guia) `.deadLetterQueue`, nome `marketplace-orders-dlq` |
+| Lambda consumidora (Fase 4.2) | `lib/constructs/payment.ts`, classe `Payment`; Lambda `ProcessPayment` (`lambda/process-payment/`) |
+| SNS, tópico de e-mail (Fase 4.3) | `lib/constructs/notifications.ts`, classe `Notifications`, `.orderApprovedTopic`, nome `marketplace-order-approved` |
+| "Seu pedido #123 foi aprovado!" | `Your order #<8 primeiros caracteres do orderId> was approved!` |
+| filtro da inscrição (além do guia) | atributo da mensagem `userId`, filter policy `{ userId: [<sub>] }` |
 | carrinho (Fase 3; o guia não dá rotas) | `GET /cart`, `PUT /cart/{productId}`, `DELETE /cart/{productId}`; Lambdas `GetCart`, `SetCartItem`, `RemoveCartItem` (`lambda/get-cart/`, `lambda/set-cart-item/`, `lambda/remove-cart-item/`) |
 | Lambda de pedidos / endpoint "criar pedido" (Fase 3.2) | `POST /orders`, Lambda `CreateOrder` (`lambda/create-order/`) |
 | "Meus pedidos" (além do guia, aprovado) | `GET /orders`, Lambda `ListOrders` (`lambda/list-orders/`), tela `frontend/src/Orders.tsx` |
