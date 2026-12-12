@@ -70,7 +70,8 @@ lib/constructs/frontend.ts          Fase 1.2: bucket S3 privado + CloudFront com
 lib/constructs/database.ts          Fases 2.1 e 3.1: tabela Marketplace (PK/SK, 5/5) + GSIs CategoryIndex e StatusIndex (status + createdAt), 5/5 cada = 15/15
 lib/constructs/images.ts            Fase 2.2: bucket de fotos privado, Lambda ImageUpload e o caminho products/* no CloudFront
 lib/constructs/api.ts               Fases 2.3 e 3.2: HTTP API com Cognito Authorizer, throttling, CORS e as Lambdas de produtos, carrinho e pedidos
-lib/constructs/queue.ts             Fase 3.2 (item 4.1 do guia): fila SQS marketplace-orders (OrdersQueue) + DLQ marketplace-orders-dlq (Fase 4.1)
+lib/constructs/queue.ts             Fase 3.2 (item 4.1 do guia): fila SQS marketplace-orders (OrdersQueue, visibility timeout 60 s) + DLQ marketplace-orders-dlq (Fase 4.1)
+lib/constructs/payment.ts           Fase 4.2: Lambda ProcessPayment ligada à fila (event source mapping, 1 mensagem por vez)
 lambda/post-confirmation/index.ts   coloca o usuário no grupo customer ou seller
 lambda/shared/                      utilitários das Lambdas da API: http.ts (respostas, grupos), products.ts (chaves, categorias) e orders.ts (chaves USER#/CART#/ORDER#, limites)
 lambda/list-products/index.ts       GET /products (pública): filtros category/sellerId, Scan paginado sem filtro
@@ -81,6 +82,7 @@ lambda/set-cart-item/index.ts       PUT /cart/{productId} (customer): confere o 
 lambda/remove-cart-item/index.ts    DELETE /cart/{productId} (customer)
 lambda/create-order/index.ts        POST /orders (customer): preço atual (BatchGet), transação pedido PENDING + carrinho vazio, mensagem na fila
 lambda/list-orders/index.ts         GET /orders (customer, além do guia): pedidos do usuário, mais novos primeiro
+lambda/process-payment/index.ts     consumidor da fila: pagamento simulado (3 s) e PENDING → APPROVED, idempotente
 frontend/                           Fase 1.3: app React (Vite) com Amplify; tsconfig próprio, excluído do tsconfig da raiz
 frontend/src/App.tsx                cabeçalho ("Sell" para seller; "Cart" e "My orders" para customer), navegação e telas de cadastro, confirmação e login (grupo e sub lidos do ID token)
 frontend/src/Showcase.tsx           Fase 2.4: vitrine aberta a todos (filtros, "Load more", detalhe com "Add to cart" / "Sign in to buy")

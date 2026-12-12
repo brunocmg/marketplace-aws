@@ -4,8 +4,8 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 
 ## Onde paramos (12/12/2026)
 
-- **Fase 4.1 feita** (12/12). O que o guia pede (a fila recebe o "pedido criado") já existia desde a 3.2. Acréscimo aprovado: a **DLQ** `marketplace-orders-dlq` (depois de 3 recebimentos sem sucesso, a mensagem sai da fila principal e fica guardada lá por 14 dias). Próxima etapa: **Fase 4.2, Lambda consumidora** (event source mapping, simula o pagamento e muda o pedido para `APPROVED`). Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
-  - Para a 4.2: o *visibility timeout* da fila precisa ser maior que o tempo da Lambda consumidora (a AWS recomenda 6x), senão a mesma mensagem é entregue de novo enquanto ainda está sendo processada.
+- **Fase 4.2 feita** (12/12). Construct `Payment` (`lib/constructs/payment.ts`) com a Lambda `ProcessPayment` (`lambda/process-payment/`), ligada à fila por *event source mapping* (1 mensagem por chamada). Ela espera 3 s (o "pagamento" simulado), muda o pedido para `APPROVED` só se ainda estiver `PENDING` (idempotente) e tem só `dynamodb:UpdateItem`. A fila ganhou *visibility timeout* de 60 s (6x os 10 s da Lambda). Próxima etapa: **Fase 4.3, SNS** (a mesma Lambda avisa o cliente por e-mail). Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
+- **Fase 4.1 feita** (12/12). O que o guia pede (a fila recebe o "pedido criado") já existia desde a 3.2. Acréscimo aprovado: a **DLQ** `marketplace-orders-dlq` (depois de 3 recebimentos sem sucesso, a mensagem sai da fila principal e fica guardada lá por 14 dias).
   - Questão para a 4.3: o guia manda o e-mail "Seu pedido #123 foi aprovado!" por um tópico SNS de e-mail, mas cada endereço precisa confirmar a assinatura antes de receber. Decidir com o usuário como fica para o cliente.
 - **O que a Fase 3 entregou:**
   - **3.1** (11/12): GSI `StatusIndex` (`status` + `createdAt`, 5/5) na `Database`. Carrinho (`PK=USER#<sub>` / `SK=CART#<productId>`) e pedidos (`SK=ORDER#<orderId>`) são só um formato de chave e não mudam a tabela. Capacidade total: 15/15 de 25/25.
@@ -22,6 +22,7 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
   - Testes da Fase 1: Passos F/G (o `AccessDeniedException` proposital, depois a política IAM); cadastrar cliente e vendedor e conferir o grupo no cabeçalho do site.
   - Testes da Fase 2.3: `curl "$API_URL/products"` deve devolver `{"products":[],"nextCursor":null}`; um `POST /products` sem token deve dar `401` (barrado pelo authorizer); como cliente, deve dar `403`; como vendedor, `201`.
   - Testes da Fase 3.2: como cliente, `PUT /cart/{productId}`, `GET /cart`, `DELETE /cart/{productId}`; `POST /orders` com carrinho vazio deve dar `400`, com itens deve dar `201` com `status: PENDING`, esvaziar o carrinho e deixar uma mensagem na fila (console do SQS → "Send and receive messages" → "Poll for messages"); como vendedor, deve dar `403`.
+  - Testes da Fase 4.2: depois de um "Place order", o pedido aparece `PENDING` em "My orders" e, uns segundos depois, um "Refresh" mostra `APPROVED`. Nos logs da `ProcessPayment` (CloudWatch): "Order ... approved". Para ver a DLQ: no console do SQS, enviar à `marketplace-orders` uma mensagem inválida (ex.: `oi`); depois de 3 tentativas (cerca de 3 min, por causa do *visibility timeout*) ela aparece na `marketplace-orders-dlq`.
   - Testes da Fase 3.3: sem login, o detalhe mostra "Sign in to buy"; como vendedor, nenhum botão de compra; como cliente, "Add to cart", trocar quantidade e remover no carrinho, "Place order" mostra o comprovante `PENDING` e "My orders" lista o pedido (mais novo primeiro).
   - Testes da Fase 2.4: como vendedor, criar produtos com e sem foto (testar também uma foto acima de 2 MB, que o S3 deve recusar); conferir a vitrine sem login, os filtros de categoria e vendedor, o "Load more" e o detalhe; como cliente, conferir que o botão "Sell" não aparece.
 
@@ -44,6 +45,7 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 | "Sign in to buy" (12/12) | Escolha do usuário: o visitante sem login vê no detalhe do produto um botão que leva ao login. Vendedores não veem botão de compra. |
 | "My orders" (12/12) | Aprovado pelo usuário além do guia: `GET /orders` (Lambda `ListOrders`, só `Query` na gaveta do usuário) e a tela `Orders.tsx` com "Refresh". Sem ela, o cliente só saberia do status pelo e-mail da Fase 4; com ela, o processamento assíncrono fica visível (bom para o vídeo do portfólio). Lista sem paginação, ordenada por `createdAt` na Lambda (o `orderId` é aleatório). |
 | DLQ (12/12) | Aprovado pelo usuário além do guia: fila `marketplace-orders-dlq`. Depois de **3** recebimentos sem sucesso, o SQS move a mensagem para lá, onde fica por 14 dias (o máximo) para análise. Sem ela, uma mensagem com defeito faria a Lambda de pagamento tentar de novo por até 4 dias. Custo zero (free tier do SQS) e base para um alarme na 5.3. |
+| Pagamento simulado (12/12) | Como no guia, não há cobrança: todo pedido é aprovado, depois de uma espera de 3 s para o `PENDING` aparecer em "My orders". Uma mensagem por chamada (`batchSize: 1`): a falha de um pedido não repete os outros. Pagamento real (ex.: Stripe em modo de teste, com chave secreta, webhook e status de recusa) fica como **"próximos passos"** no README do portfólio: a fila já isola o pagamento, então só a Lambda mudaria. |
 | Uma Lambda por função (11/12) | `ListProducts` só lê, `CreateProduct` só grava e `ImageUpload` só atualiza: cada uma tem apenas a ação do DynamoDB de que precisa (least privilege da Fase 0.1). |
 | O que vai além do guia (27/11) | **Só duas correções** necessárias para o cadastro funcionar (detalhes abaixo). Sem testes automatizados e sem retenção de log extra. |
 | Itens pagos (27/11 e 08/12) | Route 53: código pronto e desligado, **sem domínio** (não será testado). Fase 6: código pronto e desligado, testada por poucas horas no fim e destruída. |
@@ -101,8 +103,8 @@ Depois: confirmar a assinatura no e-mail "AWS Notification - Subscription Confir
 | # | Item do guia | Como fica aqui | Status |
 |---|---|---|---|
 | 4.1 | SQS recebe "pedido criado" | Fila criada na 3.2 (`CreateOrder` já publica nela); além do guia, DLQ `marketplace-orders-dlq` com 3 tentativas | ✅ código / 🔒 deploy |
-| 4.2 | Lambda consumidora (event source mapping) simula pagamento → `APPROVED` | Lambda `payment` | ⏳ |
-| 4.3 | SNS por e-mail: "Seu pedido #123 foi aprovado!" | Tópico SNS | ⬜ |
+| 4.2 | Lambda consumidora (event source mapping) simula pagamento → `APPROVED` | Construct `Payment` (`lib/constructs/payment.ts`) + Lambda `ProcessPayment` (`lambda/process-payment/`); *visibility timeout* da fila em 60 s | ✅ código / 🔒 deploy |
+| 4.3 | SNS por e-mail: "Seu pedido #123 foi aprovado!" | Tópico SNS | ⏳ |
 
 ### Fase 5: Distribuição e Observabilidade
 | # | Item do guia | Como fica aqui | Status |

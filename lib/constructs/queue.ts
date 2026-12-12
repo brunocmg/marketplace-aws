@@ -6,8 +6,8 @@ import { Construct } from "constructs";
 const MAX_RECEIVE_COUNT = 3;
 
 // The "order rail" of the kitchen: the orders Lambda hangs an "order created"
-// message here and answers the customer right away. Phase 4.2 adds the consumer
-// (payment simulation).
+// message here and answers the customer right away. The consumer (payment
+// simulation, Phase 4.2) lives in payment.ts.
 // SQS is in the always free tier: 1 million requests per month.
 export class OrdersQueue extends Construct {
   public readonly queue: sqs.Queue;
@@ -27,6 +27,9 @@ export class OrdersQueue extends Construct {
     this.queue = new sqs.Queue(this, "Queue", {
       queueName: "marketplace-orders",
       encryption: sqs.QueueEncryption.SQS_MANAGED, // free encryption, no KMS key of our own
+      // While the payment Lambda works, the message is hidden from other readers.
+      // AWS recommends 6x the consumer's timeout (10 s), so it is never handed out twice mid-work.
+      visibilityTimeout: Duration.seconds(60),
       deadLetterQueue: {
         queue: this.deadLetterQueue,
         maxReceiveCount: MAX_RECEIVE_COUNT,

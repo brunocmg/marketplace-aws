@@ -6,6 +6,7 @@ import { Database } from './constructs/database';
 import { Images } from './constructs/images';
 import { Api } from './constructs/api';
 import { OrdersQueue } from './constructs/queue';
+import { Payment } from './constructs/payment';
 
 export class ServerlessMarketplaceStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -24,6 +25,10 @@ export class ServerlessMarketplaceStack extends cdk.Stack {
       userPoolClient: auth.userPoolClient,
       table: database.table,
       imageUploadFunction: images.uploadFunction,
+      ordersQueue: ordersQueue.queue,
+    });
+    new Payment(this, 'Payment', {
+      table: database.table,
       ordersQueue: ordersQueue.queue,
     });
 
