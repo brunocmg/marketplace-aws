@@ -2,19 +2,15 @@
 
 A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só registra **como** cada item do guia vira código aqui, o que já foi feito e as decisões tomadas. O roteiro antigo, montado antes do guia chegar, ficou em [`_antigo/`](_antigo/README.md) apenas como referência.
 
-## Onde paramos (11/12/2026)
+## Onde paramos (12/12/2026)
 
-- **Fase 3 em andamento.**
+- **Fase 3 fechada** (12/12). Próxima etapa: **Fase 4.1, SQS**. A fila `marketplace-orders` já nasceu na 3.2 e já recebe o "pedido criado"; a 4.1 acrescenta a **DLQ** (fila de mensagens que falharam várias vezes). Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
+  - Questão para a 4.3: o guia manda o e-mail "Seu pedido #123 foi aprovado!" por um tópico SNS de e-mail, mas cada endereço precisa confirmar a assinatura antes de receber. Decidir com o usuário como fica para o cliente.
+- **O que a Fase 3 entregou:**
   - **3.1** (11/12): GSI `StatusIndex` (`status` + `createdAt`, 5/5) na `Database`. Carrinho (`PK=USER#<sub>` / `SK=CART#<productId>`) e pedidos (`SK=ORDER#<orderId>`) são só um formato de chave e não mudam a tabela. Capacidade total: 15/15 de 25/25.
   - **3.2** (11/12): fila simples `marketplace-orders` (`lib/constructs/queue.ts`, classe `OrdersQueue`; DLQ e consumidor ficam para a Fase 4). Carrinho na tabela, com as rotas `GET /cart` (`GetCart`), `PUT /cart/{productId}` (`SetCartItem`, corpo `{ sellerId, quantity }`, guarda cópia de nome/preço/foto só para exibir) e `DELETE /cart/{productId}` (`RemoveCartItem`). `POST /orders` (`CreateOrder`): lê o carrinho, busca o **preço atual** de cada produto (`BatchGet`), grava o pedido `PENDING` e esvazia o carrinho numa **transação** e publica `{ orderId, userId, totalCents }` na fila. Tudo só para o grupo `customer`. Chaves em `lambda/shared/orders.ts`.
   - **3.3** (12/12): no detalhe da vitrine, "Add to cart" com quantidade (clientes) e "Sign in to buy" (visitantes). Nova tela `Cart.tsx` (checkout: trocar quantidade, remover, total estimado, "Place order" e o comprovante com o status `PENDING`). Acréscimo aprovado: **"My orders"** (`GET /orders`, Lambda `ListOrders`, tela `Orders.tsx` com "Refresh"), para ver o `PENDING` virar `APPROVED` depois da Fase 4. Cabeçalho com "Cart" e "My orders" para clientes. Validado com `npm run build`, `tsc` e `cdk synth` (sem teste visual: as telas dependem da API implantada).
-- **Próxima etapa: fechamento da Fase 3** (conferir o README, glossário com os conceitos novos, estrutura no `CLAUDE.md`, commit `docs: ...` e chat novo). Depois, Fase 4.1 (DLQ na fila).
-- **Fase 2 fechada** (11/12).
-- **O que a Fase 2 entregou:**
-  - **2.1** `Database` (`lib/constructs/database.ts`): tabela `Marketplace` (`PK`/`SK`, provisionada 5/5) e GSI `CategoryIndex` (`category` + `SK`, 5/5). Total 10/10 de 25/25.
-  - **2.2** `Images` (`lib/constructs/images.ts`): bucket privado (CORS só `POST`, `autoDeleteObjects`) e a Lambda `ImageUpload` (`lambda/image-upload/`), que gera um POST pré-assinado de 5 min (até 2 MB, só JPEG/PNG/WebP) em `products/<sellerId>/<productId>/`. Só tem `s3:PutObject` em `products/*`.
-  - **2.3** `Api` (`lib/constructs/api.ts`): HTTP API `marketplace-api` (throttling 10/20, CORS, Cognito Authorizer). `GET /products` (pública, Lambda `ListProducts`, filtros `category`/`sellerId`, Scan paginado sem filtro, `nextCursor`), `POST /products` (vendedor, Lambda `CreateProduct`) e `POST /products/{productId}/image` (vendedor, `ImageUpload`, grava o `imageKey`). Utilitários em `lambda/shared/`. Output `ApiUrl`.
-  - **2.4** Telas em `frontend/src/`: `api.ts` (cliente da API com o access token, upload em 3 passos), `Showcase.tsx` (vitrine aberta a todos: filtros de categoria e vendedor, "My products", "Load more", detalhe com "More from this seller") e `SellerForm.tsx` (cria o produto e envia a foto). O `App.tsx` abre na vitrine, com cabeçalho e o botão "Sell" só para vendedores. As fotos chegam pelo CloudFront do site (`products/*` → bucket de imagens, com OAC). Validado com `npm run build`, `tsc` e `cdk synth`.
+- **Fase 2 fechada** (11/12): 2.1 `Database` (tabela `Marketplace` 5/5 + GSI `CategoryIndex` 5/5), 2.2 `Images` (bucket privado + Lambda `ImageUpload` com POST pré-assinado de até 2 MB), 2.3 `Api` (HTTP API com Cognito Authorizer, throttling e CORS: `GET /products`, `POST /products`, `POST /products/{productId}/image`), 2.4 vitrine e formulário do vendedor, com as fotos pelo CloudFront do site.
 - **Fase 1 fechada** (09/12): 1.1 Cognito + Lambda de pós-confirmação, 1.2 `Frontend` (S3 privado + CloudFront com OAC), 1.3 app React + Amplify em `frontend/`.
 - **Antes disso:** Fase 0.2 (esqueleto CDK) e Fase 0.3 em código (`BillingGuard`).
 - **Nada foi implantado.** Custo até agora: zero.
@@ -102,7 +98,7 @@ Depois: confirmar a assinatura no e-mail "AWS Notification - Subscription Confir
 ### Fase 4: Processamento Assíncrono
 | # | Item do guia | Como fica aqui | Status |
 |---|---|---|---|
-| 4.1 | SQS recebe "pedido criado" | Fila criada na 3.2; aqui entra a DLQ | ⬜ |
+| 4.1 | SQS recebe "pedido criado" | Fila criada na 3.2; aqui entra a DLQ | ⏳ |
 | 4.2 | Lambda consumidora (event source mapping) simula pagamento → `APPROVED` | Lambda `payment` | ⬜ |
 | 4.3 | SNS por e-mail: "Seu pedido #123 foi aprovado!" | Tópico SNS | ⬜ |
 

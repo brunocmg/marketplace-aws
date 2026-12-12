@@ -47,7 +47,8 @@ O usuário **reinicia o chat ao fim de cada fase**, então o registro precisa es
 - **Nada além do guia, a não ser duas correções** que fazem o cadastro funcionar:
   1. `userPool.addTrigger(POST_CONFIRMATION, ...)`: o guia esquece de ligar a Lambda ao Cognito;
   2. a Lambda lê `custom:role`: o guia cria `role` mas lê `custom:perfil`, que não existe.
-  Acréscimos aprovados pelo usuário: `autoDeleteObjects` nos buckets do site e de imagens, para o `cdk destroy` funcionar com arquivos dentro; no bucket de imagens, CORS só para `POST` e POST pré-assinado com limite de 2 MB e só imagens; na API, CORS, throttling (10 req/s), `imageKey` gravado no produto e categorias fixas; fotos entregues pelo CloudFront do site (`products/*` → bucket de imagens, com OAC).
+  Acréscimos aprovados pelo usuário: `autoDeleteObjects` nos buckets do site e de imagens, para o `cdk destroy` funcionar com arquivos dentro; no bucket de imagens, CORS só para `POST` e POST pré-assinado com limite de 2 MB e só imagens; na API, CORS, throttling (10 req/s), `imageKey` gravado no produto e categorias fixas; fotos entregues pelo CloudFront do site (`products/*` → bucket de imagens, com OAC); carrinho na tabela com as rotas `GET /cart`, `PUT /cart/{productId}` e `DELETE /cart/{productId}` (até 20 produtos, 10 unidades de cada); a fila SQS criada já na 3.2; "My orders" (`GET /orders` + tela); "Sign in to buy" para visitantes.
+  O usuário quer que você **recomende** acréscimos que valham a pena para o portfólio (com o motivo), mas sempre perguntando antes. Todo acréscimo aprovado vai para a tabela "Decisões" do roteiro: ela alimenta a seção de adições do README do portfólio (guia original primeiro, depois as adições; em inglês e depois em português).
   Sem testes automatizados, sem retenção de log customizada, sem tags. Antes de acrescentar algo que o guia não pede, **pergunte**.
 - **Custo mínimo.** A conta AWS é do usuário e **não tem créditos**.
   - **Nenhum deploy até a rodada final de testes.** Tudo que precisa de conta fica para o fim. Até lá, valide só localmente.
@@ -66,19 +67,27 @@ lib/billing-guard-stack.ts          Fase 0.3: budgets de US$ 1 e 5 + alarme Esti
 lib/serverless-marketplace-stack.ts stack principal: junta os constructs e expõe os outputs
 lib/constructs/auth.ts              Fase 1.1: User Pool, App Client, grupos, Lambda de pós-confirmação, política IAM
 lib/constructs/frontend.ts          Fase 1.2: bucket S3 privado + CloudFront com OAC (autoDeleteObjects)
-lib/constructs/database.ts          Fase 2.1: tabela Marketplace (PK/SK, provisionada 5/5) + GSI CategoryIndex (5/5)
+lib/constructs/database.ts          Fases 2.1 e 3.1: tabela Marketplace (PK/SK, 5/5) + GSIs CategoryIndex e StatusIndex (status + createdAt), 5/5 cada = 15/15
 lib/constructs/images.ts            Fase 2.2: bucket de fotos privado, Lambda ImageUpload e o caminho products/* no CloudFront
-lib/constructs/api.ts               Fase 2.3: HTTP API com Cognito Authorizer, throttling, CORS e as Lambdas de produtos
+lib/constructs/api.ts               Fases 2.3 e 3.2: HTTP API com Cognito Authorizer, throttling, CORS e as Lambdas de produtos, carrinho e pedidos
+lib/constructs/queue.ts             Fase 3.2 (item 4.1 do guia): fila SQS marketplace-orders (OrdersQueue); DLQ e consumidor na Fase 4
 lambda/post-confirmation/index.ts   coloca o usuário no grupo customer ou seller
-lambda/shared/                      utilitários das Lambdas da API: http.ts (respostas, grupos) e products.ts (chaves, categorias)
+lambda/shared/                      utilitários das Lambdas da API: http.ts (respostas, grupos), products.ts (chaves, categorias) e orders.ts (chaves USER#/CART#/ORDER#, limites)
 lambda/list-products/index.ts       GET /products (pública): filtros category/sellerId, Scan paginado sem filtro
 lambda/create-product/index.ts      POST /products (seller): valida e grava em SELLER#<sub> / PRODUCT#<uuid>
 lambda/image-upload/index.ts        POST /products/{productId}/image (seller): grava o imageKey e gera o POST pré-assinado
+lambda/get-cart/index.ts            GET /cart (customer): itens em USER#<sub> / CART#<productId> + total estimado
+lambda/set-cart-item/index.ts       PUT /cart/{productId} (customer): confere o produto e define a quantidade
+lambda/remove-cart-item/index.ts    DELETE /cart/{productId} (customer)
+lambda/create-order/index.ts        POST /orders (customer): preço atual (BatchGet), transação pedido PENDING + carrinho vazio, mensagem na fila
+lambda/list-orders/index.ts         GET /orders (customer, além do guia): pedidos do usuário, mais novos primeiro
 frontend/                           Fase 1.3: app React (Vite) com Amplify; tsconfig próprio, excluído do tsconfig da raiz
-frontend/src/App.tsx                cabeçalho, navegação e telas de cadastro, confirmação e login (grupo e sub lidos do ID token)
-frontend/src/Showcase.tsx           Fase 2.4: vitrine aberta a todos (filtros, "Load more", detalhe)
+frontend/src/App.tsx                cabeçalho ("Sell" para seller; "Cart" e "My orders" para customer), navegação e telas de cadastro, confirmação e login (grupo e sub lidos do ID token)
+frontend/src/Showcase.tsx           Fase 2.4: vitrine aberta a todos (filtros, "Load more", detalhe com "Add to cart" / "Sign in to buy")
 frontend/src/SellerForm.tsx         Fase 2.4: formulário do vendedor (cria o produto e envia a foto)
-frontend/src/api.ts                 cliente da API (access token no Authorization, upload em 3 passos, URL das fotos)
+frontend/src/Cart.tsx               Fase 3.3: checkout (quantidade, remover, total estimado, "Place order" e comprovante PENDING)
+frontend/src/Orders.tsx             "My orders" (além do guia): pedidos com status e "Refresh"
+frontend/src/api.ts                 cliente da API (access token no Authorization, upload em 3 passos, URL das fotos, carrinho e pedidos)
 frontend/src/amplify.ts             configura o Amplify com VITE_USER_POOL_ID e VITE_USER_POOL_CLIENT_ID
 frontend/.env.example               modelo do frontend/.env (fora do Git), preenchido com os outputs do deploy
 ```

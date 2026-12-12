@@ -84,10 +84,28 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | **Throttling** | Limite de requisições por segundo (10, pico de 20). Protege o custo da API, que é paga por requisição. |
 | **Behavior do CloudFront** | Uma regra "caminho → origem". O `products/*` faz o mesmo CloudFront do site buscar as fotos no bucket de imagens. |
 
+### Carrinho e pedidos (Fase 3)
+| Termo | O que é |
+|---|---|
+| **Formato de chave como "combinado"** | O DynamoDB só exige `PK` e `SK`. Carrinho (`USER#<sub>` / `CART#<productId>`) e pedidos (`USER#<sub>` / `ORDER#<orderId>`) não mudaram a tabela: são um acordo que as Lambdas seguem (em `lambda/shared/orders.ts`). |
+| **Sort key do índice** | A ordem dos itens dentro de cada "gaveta" do índice. No `StatusIndex`, é o `createdAt`: os pedidos de um status saem do mais antigo para o mais novo, como uma fila de atendimento. |
+| **ISO 8601** | Formato de data `2026-12-12T14:30:00Z`. Ordenado como texto, fica em ordem de tempo; por isso serve de sort key. |
+| **SQS / fila** | O **trilho de comandas** da cozinha: a Lambda de pedidos pendura a mensagem "pedido criado" e responde na hora; quem processa (Fase 4) pega depois, no seu ritmo. Se o processador cair, a comanda continua no trilho. |
+| **Assíncrono** | Quem pede não espera o trabalho terminar: recebe um "anotado" (o pedido `PENDING`) e o resultado chega depois. O contrário (síncrono) seria o cliente esperar o pagamento na tela. |
+| **Transação (`TransactWrite`)** | **Tudo ou nada**: o pedido é gravado **e** o carrinho é esvaziado juntos; se uma parte falha, nada acontece. Até 100 itens por transação (por isso o carrinho tem no máximo 20 produtos). |
+| **Condição (`ConditionExpression`)** | Uma regra que o DynamoDB confere antes de gravar ou apagar. No checkout, cada linha do carrinho precisa ter a mesma quantidade lida: clique duplo ou carrinho alterado no meio faz a transação falhar (`409`). |
+| **`BatchGet`** | Busca vários itens pelas chaves numa chamada só. O checkout usa para ler o **preço atual** de todos os produtos do carrinho. |
+| **Leitura consistente (`ConsistentRead`)** | Garante ler o dado mais recente (ex.: o item adicionado um segundo antes). Custa o dobro de RCU de uma leitura comum. |
+| **Nunca confiar no navegador** | Preço, dono e grupo vêm da tabela e do token, nunca do corpo da requisição: qualquer um pode editar o que o navegador envia. |
+| **`PUT` como "definir"** | `PUT /cart/{productId}` põe o produto ou **troca** a quantidade; repetir a chamada dá o mesmo resultado (é *idempotente*). Não soma. |
+| **Códigos HTTP usados** | `200` ok · `201` criado · `204` feito, sem conteúdo · `400` pedido inválido · `401` sem token · `403` sem permissão (grupo errado) · `404` não encontrado · `409` conflito (o carrinho mudou) · `503` ocupado, tente de novo. |
+| **Padrão *outbox* / DynamoDB Streams** | A solução de produção para um limite conhecido: se o envio à fila falhar depois da transação, o pedido fica `PENDING` sem mensagem. Com Streams, a própria gravação na tabela dispara o envio. Fica para o "o que eu faria diferente" do portfólio. |
+
 ### Próximas fases (prévia)
 | Termo | O que é |
 |---|---|
-| **SQS** | Fila de mensagens: um lado coloca, o outro processa depois (assíncrono). |
+| **DLQ (dead-letter queue)** | A "fila dos problemas": mensagens que falharam várias vezes saem da fila principal e ficam ali para análise, em vez de travar tudo (Fase 4.1). |
+| **Event source mapping** | A ligação "fila → Lambda": a AWS lê a fila e chama a Lambda com as mensagens (Fase 4.2). |
 | **SNS** | Envio de notificações; na Fase 4, o e-mail "Seu pedido foi aprovado". |
 | **Route 53** | DNS da AWS, para usar domínio próprio. **Não será usado** (sem domínio). |
 
@@ -114,4 +132,13 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | categorias | `electronics`, `fashion`, `home`, `books`, `sports`, `other` |
 | telas: vitrine e cadastro do vendedor (Fase 2.4) | `frontend/src/Showcase.tsx`, `frontend/src/SellerForm.tsx`, cliente da API em `frontend/src/api.ts` |
 | status `PENDENTE` / `APROVADO` | `PENDING` / `APPROVED` |
+| GSI por status do pedido (Fase 3.1; o guia não dá nome) | `StatusIndex` (`status` + `createdAt`) em `lib/constructs/database.ts` |
+| fila SQS (Fase 4.1, criada na 3.2) | `lib/constructs/queue.ts`, classe `OrdersQueue`, `.queue`, nome `marketplace-orders` |
+| carrinho (Fase 3; o guia não dá rotas) | `GET /cart`, `PUT /cart/{productId}`, `DELETE /cart/{productId}`; Lambdas `GetCart`, `SetCartItem`, `RemoveCartItem` (`lambda/get-cart/`, `lambda/set-cart-item/`, `lambda/remove-cart-item/`) |
+| Lambda de pedidos / endpoint "criar pedido" (Fase 3.2) | `POST /orders`, Lambda `CreateOrder` (`lambda/create-order/`) |
+| "Meus pedidos" (além do guia, aprovado) | `GET /orders`, Lambda `ListOrders` (`lambda/list-orders/`), tela `frontend/src/Orders.tsx` |
+| campos do item do carrinho | `productId`, `sellerId`, `name`, `priceCents`, `imageKey`, `quantity` |
+| campos do pedido | `orderId`, `userId`, `status`, `items`, `totalCents`, `createdAt` |
+| mensagem "pedido criado" | `{ orderId, userId, totalCents }` |
+| tela de checkout (Fase 3.3) | `frontend/src/Cart.tsx`; botões "Add to cart" / "Sign in to buy" em `Showcase.tsx` |
 | atributo `custom:role` (o guia também cita `custom:perfil`, que é um erro) | `custom:role` |
