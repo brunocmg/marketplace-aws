@@ -47,29 +47,32 @@ O usuário **reinicia o chat ao fim de cada fase**, então o registro precisa es
 - **Nada além do guia, a não ser duas correções** que fazem o cadastro funcionar:
   1. `userPool.addTrigger(POST_CONFIRMATION, ...)`: o guia esquece de ligar a Lambda ao Cognito;
   2. a Lambda lê `custom:role`: o guia cria `role` mas lê `custom:perfil`, que não existe.
-  Acréscimos aprovados pelo usuário: `autoDeleteObjects` nos buckets do site e de imagens, para o `cdk destroy` funcionar com arquivos dentro; no bucket de imagens, CORS só para `POST` e POST pré-assinado com limite de 2 MB e só imagens; na API, CORS, throttling (10 req/s), `imageKey` gravado no produto e categorias fixas; fotos entregues pelo CloudFront do site (`products/*` → bucket de imagens, com OAC); carrinho na tabela com as rotas `GET /cart`, `PUT /cart/{productId}` e `DELETE /cart/{productId}` (até 20 produtos, 10 unidades de cada); a fila SQS criada já na 3.2; DLQ da fila de pedidos (3 tentativas, 14 dias); e-mail de pedido aprovado por cliente (inscrição SNS na pós-confirmação, com filtro por `userId`); "My orders" (`GET /orders` + tela); "Sign in to buy" para visitantes.
+  Acréscimos aprovados pelo usuário: `autoDeleteObjects` nos buckets do site e de imagens, para o `cdk destroy` funcionar com arquivos dentro; no bucket de imagens, CORS só para `POST` e POST pré-assinado com limite de 2 MB e só imagens; na API, CORS, throttling (10 req/s), `imageKey` gravado no produto e categorias fixas; fotos entregues pelo CloudFront do site (`products/*` → bucket de imagens, com OAC); carrinho na tabela com as rotas `GET /cart`, `PUT /cart/{productId}` e `DELETE /cart/{productId}` (até 20 produtos, 10 unidades de cada); a fila SQS criada já na 3.2; DLQ da fila de pedidos (3 tentativas, 14 dias); e-mail de pedido aprovado por cliente (inscrição SNS na pós-confirmação, com filtro por `userId`); "My orders" (`GET /orders` + tela); "Sign in to buy" para visitantes; alarme "mensagem na DLQ" com e-mail (tópico SNS próprio, endereço por `-c alertEmail=...`).
+  Partes opcionais do guia feitas por escolha do usuário (não são acréscimos): CloudFront na frente da API (`api/*`, stage `api`).
   O usuário quer que você **recomende** acréscimos que valham a pena para o portfólio (com o motivo), mas sempre perguntando antes. Todo acréscimo aprovado vai para a tabela "Decisões" do roteiro: ela alimenta a seção de adições do README do portfólio (guia original primeiro, depois as adições; em inglês e depois em português).
   Sem testes automatizados, sem retenção de log customizada, sem tags. Antes de acrescentar algo que o guia não pede, **pergunte**.
 - **Custo mínimo.** A conta AWS é do usuário e **não tem créditos**.
   - **Nenhum deploy até a rodada final de testes.** Tudo que precisa de conta fica para o fim. Até lá, valide só localmente.
   - Na rodada final, a ordem é: usuário IAM (Fase 0.1) → deploy da `BillingGuard` → demais stacks → testes → `cdk destroy`.
   - Depois de publicado no portfólio, o projeto fica **com custo zero** (tudo destruído).
-  - **Sem domínio próprio:** o código do Route 53 (Fase 5.2) fica pronto e desligado por flag. O site usa `xxxx.cloudfront.net`.
+  - **Sem domínio próprio:** o código do Route 53 (Fase 5.2) fica pronto e desligado pela flag `-c domain=...`, que nunca é usada, nem nos testes. Com ela, a stack principal vai para `us-east-1` (exigência do certificado do CloudFront). O site usa `xxxx.cloudfront.net`.
   - **Fase 6** (Terraform ECS/RDS): código pronto, nunca aplicado por padrão. O usuário vai testar por poucas horas no fim e destruir.
   - Prefira recursos do free tier permanente (Lambda, DynamoDB provisionado ≤ 25 RCU/WCU, Cognito, SQS, SNS, CloudFront). Nada de NAT Gateway, RDS ligado, Secrets Manager ou KMS com chave própria fora da Fase 6.
-- **Nunca coloque no repositório** e-mail, ID de conta, chaves ou credenciais. O e-mail de alerta entra por contexto: `-c alertEmail=...`.
+- **Nunca coloque no repositório** e-mail, ID de conta, chaves ou credenciais. O e-mail de alerta entra por contexto: `-c alertEmail=...` (usado pelas duas stacks: budgets/cobrança e alarme da DLQ).
 
 ## Estrutura do código
 
 ```
-bin/serverless-marketplace.ts       ponto de entrada: cria as stacks BillingGuard e ServerlessMarketplace
+bin/serverless-marketplace.ts       ponto de entrada: cria as stacks BillingGuard e ServerlessMarketplace; lê os contextos alertEmail e domain (com domain, stack em us-east-1)
 lib/billing-guard-stack.ts          Fase 0.3: budgets de US$ 1 e 5 + alarme EstimatedCharges (us-east-1)
-lib/serverless-marketplace-stack.ts stack principal: junta os constructs e expõe os outputs
+lib/serverless-marketplace-stack.ts stack principal: junta os constructs e expõe os outputs (NameServers só com domain)
 lib/constructs/auth.ts              Fase 1.1: User Pool, App Client, grupos, Lambda de pós-confirmação, política IAM (+ sns:Subscribe na 4.3)
-lib/constructs/frontend.ts          Fase 1.2: bucket S3 privado + CloudFront com OAC (autoDeleteObjects)
+lib/constructs/frontend.ts          Fase 1.2: bucket S3 privado + CloudFront com OAC (autoDeleteObjects); aceita domínio e certificado (Fase 5.2)
+lib/constructs/domain.ts            Fase 5.2, desligada: hosted zone, certificado ACM (DNS) e alias A/AAAA para o CloudFront; só com -c domain=...
+lib/constructs/monitoring.ts        Fase 5.3: dashboard marketplace (Lambda, DynamoDB, SQS) + alarme da DLQ com e-mail (tópico Marketplace alerts, se houver alertEmail)
 lib/constructs/database.ts          Fases 2.1 e 3.1: tabela Marketplace (PK/SK, 5/5) + GSIs CategoryIndex e StatusIndex (status + createdAt), 5/5 cada = 15/15
 lib/constructs/images.ts            Fase 2.2: bucket de fotos privado, Lambda ImageUpload e o caminho products/* no CloudFront
-lib/constructs/api.ts               Fases 2.3 e 3.2: HTTP API com Cognito Authorizer, throttling, CORS e as Lambdas de produtos, carrinho e pedidos
+lib/constructs/api.ts               Fases 2.3, 3.2 e 5.1: HTTP API (stage api) com Cognito Authorizer, throttling, CORS, as Lambdas de produtos, carrinho e pedidos, e o behavior api/* no CloudFront do site
 lib/constructs/queue.ts             Fase 3.2 (item 4.1 do guia): fila SQS marketplace-orders (OrdersQueue, visibility timeout 60 s) + DLQ marketplace-orders-dlq (Fase 4.1)
 lib/constructs/payment.ts           Fase 4.2: Lambda ProcessPayment ligada à fila (event source mapping, 1 mensagem por vez)
 lib/constructs/notifications.ts     Fase 4.3: tópico SNS marketplace-order-approved
@@ -90,9 +93,9 @@ frontend/src/Showcase.tsx           Fase 2.4: vitrine aberta a todos (filtros, "
 frontend/src/SellerForm.tsx         Fase 2.4: formulário do vendedor (cria o produto e envia a foto)
 frontend/src/Cart.tsx               Fase 3.3: checkout (quantidade, remover, total estimado, "Place order" e comprovante PENDING)
 frontend/src/Orders.tsx             "My orders" (além do guia): pedidos com status e "Refresh"
-frontend/src/api.ts                 cliente da API (access token no Authorization, upload em 3 passos, URL das fotos, carrinho e pedidos)
+frontend/src/api.ts                 cliente da API em <VITE_SITE_URL>/api (access token no Authorization, upload em 3 passos, URL das fotos, carrinho e pedidos)
 frontend/src/amplify.ts             configura o Amplify com VITE_USER_POOL_ID e VITE_USER_POOL_CLIENT_ID
-frontend/.env.example               modelo do frontend/.env (fora do Git), preenchido com os outputs do deploy
+frontend/.env.example               modelo do frontend/.env (fora do Git): IDs do Cognito e VITE_SITE_URL (vazia no site publicado, SiteUrl no npm run dev)
 ```
 
 ## Comandos
@@ -100,7 +103,8 @@ frontend/.env.example               modelo do frontend/.env (fora do Git), preen
 ```bash
 npx tsc                                   # confere os tipos
 npx cdk synth                             # gera o CloudFormation, sem conta AWS
-npx cdk synth -c alertEmail=x@exemplo.com # idem, criando também os budgets
+npx cdk synth -c alertEmail=x@exemplo.com # idem, criando também os budgets e o e-mail do alarme da DLQ
+npx cdk synth -c domain=example.com       # confere o código do domínio próprio (Fase 5.2), que nunca é implantado
 cd frontend && npm run build              # confere tipos e gera o site em frontend/dist
 cd frontend && npm run dev                # roda o site localmente (login e API reais só após o deploy)
 ```

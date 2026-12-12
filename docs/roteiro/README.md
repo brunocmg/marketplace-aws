@@ -4,16 +4,12 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 
 ## Onde paramos (12/12/2026)
 
-- **Fase 5 com todas as etapas feitas** (12/12). Próximo passo: **fechar a Fase 5** (glossário, `CLAUDE.md`, commit `docs:`) e depois começar a **Fase 6** (Terraform ECS/RDS, código pronto e nunca aplicado por padrão) pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
-- **O que a Fase 5 já entregou:**
+- **Fase 5 fechada** (12/12). Próxima etapa: **Fase 6, bônus opcional**: um segundo ambiente em **Terraform** (workspace separado) com ECS/Fargate em subnet pública (sem NAT) e RDS Single-AZ. Pela decisão "Itens pagos", o código fica pronto e **nunca é aplicado por padrão**; o usuário testa por poucas horas no fim e roda `terraform destroy`. Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
+- **O que a Fase 5 entregou:**
   - **5.1** (12/12): o CloudFront do site já estava na frente do S3 desde a 1.2. Parte opcional do guia, escolhida pelo usuário: o mesmo CloudFront agora também atende a API no caminho `api/*` (sem cache, com `Authorization` e *query string* repassados, só HTTPS e todos os métodos). O *stage* da HTTP API passou de `$default` para `api`, então o caminho `/api/products` chega à rota `/products` sem reescrita. O frontend troca `VITE_API_URL` e `VITE_IMAGES_URL` por uma única `VITE_SITE_URL` (vazia depois do deploy). Validado com `tsc`, `cdk synth` e `npm run build`.
   - **5.2** (12/12): construct `Domain` (`lib/constructs/domain.ts`), **desligado**: só existe com `-c domain=...`. Cria a *hosted zone* (`PublicHostedZone`), o certificado HTTPS do ACM validado por DNS, o nome no CloudFront e os registros de alias A e AAAA; o `SiteUrl` passa a ser o domínio e sai o output `NameServers` (para o registrador). Com a flag, a stack principal vai para **us-east-1** (opção A, escolhida pelo usuário). Validado com `cdk synth` com e sem a flag: sem ela, os recursos são os mesmos de antes. Não entra nos testes.
   - **5.3** (12/12): construct `Monitoring` (`lib/constructs/monitoring.ts`) com o dashboard `marketplace`, montado só com métricas que os serviços já mandam de graça (nenhuma métrica customizada; cerca de 38 de 50 no painel). Linha Lambda: invocações, erros e duração média, uma linha por Lambda (as 10). Linha DynamoDB: capacidade consumida por segundo × provisionada (leitura e escrita, só a tabela) e *throttles*. Linha SQS: mensagens esperando na `marketplace-orders` e o alarme da DLQ. Acréscimo aprovado: alarme `marketplace-orders-dlq-not-empty` (1 mensagem na DLQ), com e-mail por um tópico SNS novo quando há `-c alertEmail=...`; sem a flag, só aparece no painel. `Auth`, `Api` e `Payment` passaram a expor as Lambdas. Validado com `tsc` e `cdk synth` com e sem `alertEmail`.
-- **O que a Fase 4 entregou:**
-  - **4.1** (12/12): o que o guia pede (a fila recebe o "pedido criado") já existia desde a 3.2. Acréscimo aprovado: a **DLQ** `marketplace-orders-dlq` (depois de 3 recebimentos sem sucesso, a mensagem sai da fila principal e fica guardada lá por 14 dias).
-  - **4.2** (12/12): construct `Payment` (`lib/constructs/payment.ts`) com a Lambda `ProcessPayment` (`lambda/process-payment/`), ligada à fila por *event source mapping* (1 mensagem por chamada). Ela espera 3 s (o "pagamento" simulado), muda o pedido para `APPROVED` só se ainda estiver `PENDING` (idempotente) e tem só `dynamodb:UpdateItem`. A fila ganhou *visibility timeout* de 60 s (6x os 10 s da Lambda).
-  - **4.3** (12/12): construct `Notifications` (`lib/constructs/notifications.ts`) com o tópico SNS `marketplace-order-approved`. Opção B, escolhida pelo usuário: a Lambda de pós-confirmação inscreve **cada cliente** (só o grupo `customer`) com o e-mail dele e a *filter policy* `{ userId: [<sub>] }`; a `ProcessPayment`, depois de aprovar, publica "Your order #<8 primeiros caracteres> was approved!" com o atributo `userId`, e o SNS entrega só ao dono do pedido. Permissões: pós-confirmação só com `sns:Subscribe` no tópico; `ProcessPayment` só com `sns:Publish`. Novo pacote de desenvolvimento: `@aws-sdk/client-sns`.
-  - Validado com `tsc` e `cdk synth` (nada implantado).
+- **Fase 4 fechada** (12/12): 4.1 DLQ `marketplace-orders-dlq` (3 tentativas, 14 dias) na fila criada na 3.2, 4.2 `Payment` com a Lambda `ProcessPayment` (*event source mapping*, 1 mensagem por vez, `PENDING` → `APPROVED` idempotente, *visibility timeout* de 60 s), 4.3 `Notifications` com o tópico `marketplace-order-approved` e cada cliente inscrito com filtro por `userId`.
 - **Fase 3 fechada** (12/12): 3.1 GSI `StatusIndex` (`status` + `createdAt`; capacidade total 15/15 de 25/25), 3.2 carrinho na tabela (`GET`/`PUT`/`DELETE /cart`), fila `marketplace-orders` e `POST /orders` (preço atual, transação, pedido `PENDING`), 3.3 checkout (`Cart.tsx`) e, além do guia, "My orders" (`GET /orders` + `Orders.tsx`).
 - **Fase 2 fechada** (11/12): 2.1 `Database` (tabela `Marketplace` 5/5 + GSI `CategoryIndex` 5/5), 2.2 `Images` (bucket privado + Lambda `ImageUpload` com POST pré-assinado de até 2 MB), 2.3 `Api` (HTTP API com Cognito Authorizer, throttling e CORS: `GET /products`, `POST /products`, `POST /products/{productId}/image`), 2.4 vitrine e formulário do vendedor, com as fotos pelo CloudFront do site.
 - **Fase 1 fechada** (09/12): 1.1 Cognito + Lambda de pós-confirmação, 1.2 `Frontend` (S3 privado + CloudFront com OAC), 1.3 app React + Amplify em `frontend/`.
@@ -128,9 +124,10 @@ Depois: confirmar a assinatura no e-mail "AWS Notification - Subscription Confir
 ### Fase 6: Bônus opcional (VPC/ECS/RDS)
 | # | Item do guia | Como fica aqui | Status |
 |---|---|---|---|
-| 6 | Terraform em workspace separado: ECS/Fargate em subnet pública + RDS Single-AZ, `terraform destroy` logo depois | Pasta `terraform/`, nunca aplicada por padrão | ⬜ 💲 |
+| 6 | Terraform em workspace separado: ECS/Fargate em subnet pública + RDS Single-AZ, `terraform destroy` logo depois | Pasta `terraform/`, nunca aplicada por padrão | ⏳ 💲 |
 
 ## Como validar sem conta
 - `npx tsc` confere os tipos.
-- `npx cdk synth` gera o CloudFormation sem credenciais (a stack principal não tem `env`).
-- O frontend (quando existir) roda localmente com `npm run dev`.
+- `npx cdk synth` gera o CloudFormation sem credenciais (a stack principal só fixa a região, sem conta, e só com `-c domain=...`).
+- `npx cdk synth -c domain=example.com` confere o código do domínio próprio (Fase 5.2) sem ligá-lo de verdade.
+- O frontend roda localmente com `npm run dev` e é conferido com `npm run build`.

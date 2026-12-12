@@ -12,6 +12,7 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | **CDK** | Ferramenta da AWS para fazer IaC em TypeScript (e outras linguagens). |
 | **CloudFormation** | O "idioma" que a AWS entende para criar recursos. O CDK traduz o TypeScript para ele. |
 | **Stack** | Um pacote de recursos que nasce e morre junto (`cdk deploy` cria, `cdk destroy` apaga). Temos duas: `BillingGuard` e `ServerlessMarketplace`. |
+| **Contexto (`-c nome=valor`)** | Um valor passado na linha de comando do CDK, fora do código. Usamos para o que não pode ir ao Git ou é opcional: `alertEmail` e `domain`. |
 | **Construct** | Uma peça, ou um grupo de peças, dentro de uma stack. Ex.: o construct `Auth` agrupa tudo do login. |
 | **`cdk synth`** | Gera o CloudFormation **sem tocar na conta**. É como validamos tudo até a rodada final. |
 | **`cdk deploy`** | Cria de verdade os recursos na conta. **Só na rodada final.** |
@@ -61,7 +62,7 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | **Vite** | Ferramenta que cria o projeto React, roda o site localmente (`npm run dev`) e gera a versão final (`npm run build` → pasta `dist`). |
 | **Amplify (`aws-amplify/auth`)** | Biblioteca da AWS que é o **interfone** com o Cognito: `signUp`, `confirmSignUp`, `signIn`, `signOut`, `fetchAuthSession`. |
 | **ID token** | O JWT com os dados da pessoa (e-mail e `cognito:groups`). A tela lê o grupo daqui. |
-| **`.env`** | Arquivo com as variáveis do front (IDs do Cognito, URL da API), fora do Git. O modelo é o `.env.example`. O Vite lê o arquivo só no `npm run build` e embute os valores no site: ali só vai o que é público. |
+| **`.env`** | Arquivo com as variáveis do front (IDs do Cognito e, desde a 5.1, o endereço do site em `VITE_SITE_URL`), fora do Git. O modelo é o `.env.example`. O Vite lê o arquivo só no `npm run build` e embute os valores no site: ali só vai o que é público. |
 
 ### Catálogo (Fase 2)
 | Termo | O que é |
@@ -118,12 +119,28 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | **"No máximo uma vez"** | O que escolhemos para o e-mail: se o envio ao SNS falhar depois da aprovação, a nova tentativa pula o pedido já `APPROVED` e o aviso se perde. Melhor perder um aviso raro do que repetir e-mails. |
 | **SES** | O serviço de e-mail "de verdade" da AWS, sem inscrição a confirmar. Seria a escolha em produção; fica para o "o que eu faria diferente". |
 
-### Próximas fases (prévia)
+### Distribuição e observabilidade (Fase 5)
 | Termo | O que é |
 |---|---|
-| **Dashboard do CloudWatch** | Um painel com gráficos de Lambda, DynamoDB e SQS (Fase 5.3), dentro do limite grátis de 10 métricas e 10 alarmes. |
-| **Alarme** | Uma regra do CloudWatch que avisa quando uma métrica passa de um valor (ex.: "tem mensagem na DLQ"). |
-| **Route 53** | DNS da AWS, para usar domínio próprio. **Não será usado** (sem domínio). |
+| **CloudFront na frente da API** | A "recepção" do site também leva ao "balcão de atendimento": `<site>/api/...` vai para o API Gateway. Site, fotos e API num **endereço só**, e o site publicado não precisa mais de CORS. |
+| **Origem HTTP (`HttpOrigin`)** | Uma origem do CloudFront que não é bucket, e sim um endereço web qualquer. Aqui, o domínio da HTTP API (`<id>.execute-api.<região>.amazonaws.com`). |
+| **Cache policy `CachingDisabled`** | O CloudFront só repassa, nunca guarda cópia. Obrigatório para a API: carrinho e pedidos mudam toda hora. |
+| **Origin request policy `AllViewerExceptHostHeader`** | O que o CloudFront repassa à origem: todos os cabeçalhos (o token em `Authorization`) e a *query string* (`?category=...`), **menos** o `Host`, que precisa ser o da própria API para o API Gateway saber qual API é. |
+| **Stage da API** | A "versão publicada" da API, com endereço próprio. O `$default` fica na raiz (`/products`); o nosso se chama `api`, e o endereço termina em `/api`, o mesmo caminho do CloudFront. Assim, nada precisa reescrever o caminho. |
+| **DNS / Route 53** | A "lista telefônica" da internet: traduz `meudominio.com` para o endereço do servidor. O Route 53 é o DNS da AWS. |
+| **Hosted zone** | A **página** do seu domínio nessa lista, com os registros dele. Custa cerca de US$ 0,50 por mês (o único item pago do guia). |
+| **Name servers (NS)** | Os endereços da hosted zone. O lugar onde o domínio foi comprado (o registrador) aponta para eles, e é assim que a internet acha a página certa. |
+| **Certificado (ACM)** | O "documento" que prova que o site é mesmo aquele domínio e permite HTTPS. É grátis e validado por um registro no DNS. **Para o CloudFront, só vale se for criado em `us-east-1`.** |
+| **Registro de alias (A / AAAA)** | A linha da lista "`meudominio.com` → este CloudFront". `A` é para IPv4 e `AAAA` para IPv6. |
+| **Código desligado por flag** | O recurso só é criado quando a flag existe (`-c domain=...`). É como instalar a fiação do ar-condicionado sem comprar o aparelho: pronto para usar, sem custo. |
+| **Métricas de serviço** | Números que Lambda, DynamoDB e SQS mandam ao CloudWatch sozinhos e de graça. O painel usa só elas, sem nenhuma métrica customizada. |
+| **Dashboard do CloudWatch** | O **painel de instrumentos** do sistema: o nosso (`marketplace`) tem 7 gráficos em 3 linhas (Lambda, DynamoDB, SQS). O free tier cobre 3 dashboards de até 50 métricas. |
+| **Invocações / erros / duração** | As três perguntas sobre uma Lambda: ela está sendo chamada? Está falhando? Está lenta? |
+| **Capacidade consumida × provisionada** | Quanto das "faixas" reservadas (5/5) o DynamoDB está usando por segundo. Se a consumida encostar na provisionada, vêm os *throttles*. |
+| **Throttle (DynamoDB)** | Pedido recusado por falta de capacidade. Deve ficar em zero. |
+| **Expressão matemática (metric math)** | Uma conta feita em cima de métricas. Usamos `consumido / PERIOD(consumido)` para transformar "total em 5 minutos" em "por segundo". |
+| **Alarme** | Uma regra que observa uma métrica e muda de estado (`OK` → `ALARM`) quando ela passa de um valor; pode mandar e-mail por SNS. O nosso, `marketplace-orders-dlq-not-empty`, dispara com 1 mensagem na DLQ. |
+| **`treatMissingData: NOT_BREACHING`** | O que o alarme faz quando não chega dado: considera "tudo bem". Uma fila parada não manda métricas, e isso não é problema. |
 
 ## Nomes: guia (PT) → código (EN)
 
@@ -160,5 +177,9 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | campos do item do carrinho | `productId`, `sellerId`, `name`, `priceCents`, `imageKey`, `quantity` |
 | campos do pedido | `orderId`, `userId`, `status`, `items`, `totalCents`, `createdAt` |
 | mensagem "pedido criado" | `{ orderId, userId, totalCents }` |
+| CloudFront na frente do API Gateway (Fase 5.1, opcional) | behavior `api/*` em `lib/constructs/api.ts`; stage `api` (antes `$default`); variável única do front `VITE_SITE_URL` (antes `VITE_API_URL` e `VITE_IMAGES_URL`) |
+| Route 53, domínio próprio (Fase 5.2; o guia não dá nomes) | `lib/constructs/domain.ts`, classe `Domain` (`HostedZone`, `Certificate`, `SiteAliasIPv4`, `SiteAliasIPv6`, método `pointTo`); flag `-c domain=...`; output `NameServers` |
+| dashboard CloudWatch (Fase 5.3; o guia não dá nomes) | `lib/constructs/monitoring.ts`, classe `Monitoring`, dashboard `marketplace` |
+| alarme da DLQ (além do guia, aprovado) | `marketplace-orders-dlq-not-empty`, tópico `AlertsTopic` ("Marketplace alerts"), e-mail por `-c alertEmail=...` |
 | tela de checkout (Fase 3.3) | `frontend/src/Cart.tsx`; botões "Add to cart" / "Sign in to buy" em `Showcase.tsx` |
 | atributo `custom:role` (o guia também cita `custom:perfil`, que é um erro) | `custom:role` |
