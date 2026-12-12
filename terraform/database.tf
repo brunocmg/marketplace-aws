@@ -1,6 +1,6 @@
 # Phase 6.2: relational database (RDS PostgreSQL, Single-AZ).
-# Private: no public IP, and its security group starts with no inbound rule.
-# Phase 6.3 opens the PostgreSQL port only to the container's security group.
+# Private: no public IP. Its only inbound rule (container.tf, Phase 6.3b) opens
+# the PostgreSQL port to the container's security group.
 
 # The "streets" RDS may live in: the two public subnets from 6.1 (RDS requires two AZs).
 resource "aws_db_subnet_group" "main" {
@@ -10,7 +10,7 @@ resource "aws_db_subnet_group" "main" {
 
 resource "aws_security_group" "db" {
   name        = "marketplace-db"
-  description = "PostgreSQL, reachable only from the container (rule added in 6.3)"
+  description = "PostgreSQL, reachable only from the container"
   vpc_id      = aws_vpc.main.id
 }
 
