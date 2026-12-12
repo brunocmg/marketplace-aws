@@ -1,5 +1,7 @@
 import * as cdk from "aws-cdk-lib/core";
 import * as apigw from "aws-cdk-lib/aws-apigatewayv2";
+import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
+import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as lambda from "aws-cdk-lib/aws-lambda";
@@ -16,6 +18,7 @@ export interface ApiProps {
   table: dynamodb.ITable;
   imageUploadFunction: lambda.IFunction;
   ordersQueue: sqs.IQueue;
+  distribution: cloudfront.Distribution; // the site CloudFront also delivers the API (Phase 5.1)
 }
 
 export class Api extends Construct {
@@ -72,7 +75,8 @@ export class Api extends Construct {
     const httpApi = new apigw.HttpApi(this, "HttpApi", {
       apiName: "marketplace-api",
       createDefaultStage: false, // created below, with throttling
-      // The site (CloudFront domain) calls the API (another domain): the browser needs CORS.
+      // The published site calls the API through its own CloudFront (same domain, no CORS needed),
+      // but `npm run dev` (localhost) calls it from another domain: the browser needs CORS.
       // Any origin is fine: access is controlled by the Authorization header, not by cookies.
       corsPreflight: {
         allowOrigins: ["*"],
@@ -87,14 +91,29 @@ export class Api extends Construct {
       },
     });
 
-    const stage = new apigw.HttpStage(this, "DefaultStage", {
+    // Stage named "api": its URL ends in /api, the same path the site CloudFront uses
+    // (<site>/api/products). CloudFront forwards the path as is and the routes stay /products.
+    const stage = new apigw.HttpStage(this, "ApiStage", {
       httpApi,
-      stageName: "$default",
+      stageName: "api",
       autoDeploy: true,
       // The HTTP API is paid per request: caps the damage (and the bill) if someone hammers it
       throttle: { rateLimit: 10, burstLimit: 20 },
     });
     this.url = stage.url;
+
+    // Phase 5.1 (optional part of the guide): the site CloudFront in front of the API too.
+    // Site, photos and API under one address: <site>/api/... goes to the API Gateway.
+    const apiDomain = `${httpApi.apiId}.execute-api.${cdk.Stack.of(this).region}.${cdk.Stack.of(this).urlSuffix}`;
+    props.distribution.addBehavior("api/*", new origins.HttpOrigin(apiDomain), {
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY, // a redirect would turn a POST into a GET
+      allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL, // the API also receives POST, PUT and DELETE
+      // Cart and orders change all the time: CloudFront only forwards, it never caches
+      cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+      // Forwards the token (Authorization) and the filters (?category=...). The Host header stays
+      // the API's own, otherwise API Gateway would not know which API is being called.
+      originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+    });
 
     // The "security guard": checks the Cognito token (JWT) before calling any Lambda.
     // No valid token = 401 at the door, without spending a Lambda invocation.

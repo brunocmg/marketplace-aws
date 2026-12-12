@@ -20,12 +20,13 @@ export interface ProductPage {
   nextCursor: string | null;
 }
 
-const API_URL = import.meta.env.VITE_API_URL;
-// The photos come from the site CloudFront (<SiteUrl>/products/...).
+// One address for everything (Phase 5.1): the site CloudFront delivers the site,
+// the photos (<SiteUrl>/products/...) and the API (<SiteUrl>/api/...).
 // Empty = same domain as the site, which is the case once it is deployed.
-const IMAGES_URL = import.meta.env.VITE_IMAGES_URL ?? "";
+const SITE_URL = import.meta.env.VITE_SITE_URL ?? "";
+const API_URL = `${SITE_URL}/api`;
 
-export const imageUrl = (key: string) => `${IMAGES_URL}/${key}`;
+export const imageUrl = (key: string) => `${SITE_URL}/${key}`;
 
 // R$ 19,90 is stored as 1990: money is always an integer in cents
 export const formatPrice = (cents: number) =>

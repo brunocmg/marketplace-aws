@@ -30,6 +30,7 @@ export class ServerlessMarketplaceStack extends cdk.Stack {
       table: database.table,
       imageUploadFunction: images.uploadFunction,
       ordersQueue: ordersQueue.queue,
+      distribution: frontend.distribution,
     });
     new Payment(this, 'Payment', {
       table: database.table,
