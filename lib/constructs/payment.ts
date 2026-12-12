@@ -17,7 +17,7 @@ export interface PaymentProps {
 // Phase 4.2: the queue consumer that simulates the payment and approves the order.
 // Phase 4.3: the same Lambda announces the approval on the SNS topic.
 export class Payment extends Construct {
-  public readonly processPaymentFunction: lambda.IFunction;
+  public readonly processPaymentFunction: lambda.IFunction; // also shown on the dashboard (Phase 5.3)
 
   constructor(scope: Construct, id: string, props: PaymentProps) {
     super(scope, id);

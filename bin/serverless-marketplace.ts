@@ -18,4 +18,5 @@ const domain = app.node.tryGetContext('domain');
 new ServerlessMarketplaceStack(app, 'ServerlessMarketplace', {
   env: domain ? { region: 'us-east-1' } : undefined,
   domain,
+  alertEmail: app.node.tryGetContext('alertEmail'), // Phase 5.3: e-mail of the DLQ alarm
 });

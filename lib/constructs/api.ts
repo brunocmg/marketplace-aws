@@ -23,18 +23,22 @@ export interface ApiProps {
 
 export class Api extends Construct {
   public readonly url: string;
+  public readonly functions: lambda.IFunction[] = []; // Phase 5.3: shown on the dashboard
 
   constructor(scope: Construct, id: string, props: ApiProps) {
     super(scope, id);
 
-    const apiFunction = (name: string, folder: string, environment: Record<string, string> = {}) =>
-      new NodejsFunction(this, name, {
+    const apiFunction = (name: string, folder: string, environment: Record<string, string> = {}) => {
+      const fn = new NodejsFunction(this, name, {
         entry: path.join(__dirname, `../../lambda/${folder}/index.ts`),
         runtime: lambda.Runtime.NODEJS_22_X,
         timeout: cdk.Duration.seconds(10),
         memorySize: 128,
         environment: { TABLE_NAME: props.table.tableName, ...environment },
       });
+      this.functions.push(fn);
+      return fn;
+    };
 
     // One Lambda per job, each with only the permission it needs (least privilege)
     const listProducts = apiFunction("ListProducts", "list-products");

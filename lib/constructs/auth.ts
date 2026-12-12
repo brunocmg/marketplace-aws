@@ -14,6 +14,7 @@ export interface AuthProps {
 export class Auth extends Construct {
   public readonly userPool: cognito.UserPool;
   public readonly userPoolClient: cognito.UserPoolClient;
+  public readonly postConfirmationFunction: lambda.IFunction; // Phase 5.3: shown on the dashboard
 
   constructor(scope: Construct, id: string, props: AuthProps) {
     super(scope, id);
@@ -25,6 +26,7 @@ export class Auth extends Construct {
       memorySize: 128,
       environment: { ORDER_APPROVED_TOPIC_ARN: props.orderApprovedTopic.topicArn },
     });
+    this.postConfirmationFunction = postConfirmation;
 
     // Phase 4.3: can subscribe e-mails to this one topic, nothing else
     postConfirmation.addToRolePolicy(

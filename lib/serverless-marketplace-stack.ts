@@ -9,9 +9,11 @@ import { OrdersQueue } from './constructs/queue';
 import { Payment } from './constructs/payment';
 import { Notifications } from './constructs/notifications';
 import { Domain } from './constructs/domain';
+import { Monitoring } from './constructs/monitoring';
 
 export interface ServerlessMarketplaceStackProps extends cdk.StackProps {
   domain?: string; // Phase 5.2: custom domain, only with `-c domain=...` (off in this project)
+  alertEmail?: string; // Phase 5.3: e-mail of the DLQ alarm, from `-c alertEmail=...`
 }
 
 export class ServerlessMarketplaceStack extends cdk.Stack {
@@ -41,10 +43,22 @@ export class ServerlessMarketplaceStack extends cdk.Stack {
       ordersQueue: ordersQueue.queue,
       distribution: frontend.distribution,
     });
-    new Payment(this, 'Payment', {
+    const payment = new Payment(this, 'Payment', {
       table: database.table,
       ordersQueue: ordersQueue.queue,
       orderApprovedTopic: notifications.orderApprovedTopic,
+    });
+    new Monitoring(this, 'Monitoring', {
+      functions: [
+        auth.postConfirmationFunction,
+        images.uploadFunction,
+        ...api.functions,
+        payment.processPaymentFunction,
+      ],
+      table: database.table,
+      ordersQueue: ordersQueue.queue,
+      deadLetterQueue: ordersQueue.deadLetterQueue,
+      alertEmail: props.alertEmail,
     });
 
     new cdk.CfnOutput(this, 'UserPoolId', { value: auth.userPool.userPoolId });
