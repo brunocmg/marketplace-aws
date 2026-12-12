@@ -4,8 +4,10 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 
 ## Onde paramos (11/12/2026)
 
-- **Fase 3 em andamento.** Feito: **3.1** (11/12), o GSI `StatusIndex` (`status` + `createdAt`, 5/5) na `Database`. Carrinho (`PK=USER#<sub>` / `SK=CART#<productId>`) e pedidos (`SK=ORDER#<orderId>`) são só um formato de chave e não mudam a tabela. Capacidade total: 15/15 de 25/25.
-- **Próxima etapa: Fase 3.2, Lambda de pedidos** (recebe a finalização do carrinho, grava o pedido `PENDING` e publica no SQS, sem processar pagamento). Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
+- **Fase 3 em andamento.**
+  - **3.1** (11/12): GSI `StatusIndex` (`status` + `createdAt`, 5/5) na `Database`. Carrinho (`PK=USER#<sub>` / `SK=CART#<productId>`) e pedidos (`SK=ORDER#<orderId>`) são só um formato de chave e não mudam a tabela. Capacidade total: 15/15 de 25/25.
+  - **3.2** (11/12): fila simples `marketplace-orders` (`lib/constructs/queue.ts`, classe `OrdersQueue`; DLQ e consumidor ficam para a Fase 4). Carrinho na tabela, com as rotas `GET /cart` (`GetCart`), `PUT /cart/{productId}` (`SetCartItem`, corpo `{ sellerId, quantity }`, guarda cópia de nome/preço/foto só para exibir) e `DELETE /cart/{productId}` (`RemoveCartItem`). `POST /orders` (`CreateOrder`): lê o carrinho, busca o **preço atual** de cada produto (`BatchGet`), grava o pedido `PENDING` e esvazia o carrinho numa **transação** e publica `{ orderId, userId, totalCents }` na fila. Tudo só para o grupo `customer`. Chaves em `lambda/shared/orders.ts`.
+- **Próxima etapa: Fase 3.3, tela de checkout** (revisão do carrinho e confirmação, chamando `POST /orders`; inclui o botão "Add to cart" na vitrine). Começar pelo passo 1 do ciclo: explicar a etapa, **sem implementar**.
 - **Fase 2 fechada** (11/12).
 - **O que a Fase 2 entregou:**
   - **2.1** `Database` (`lib/constructs/database.ts`): tabela `Marketplace` (`PK`/`SK`, provisionada 5/5) e GSI `CategoryIndex` (`category` + `SK`, 5/5). Total 10/10 de 25/25.
@@ -20,6 +22,7 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
   - **Publicar o site:** copiar `frontend/.env.example` para `frontend/.env` e preencher com os outputs (`UserPoolId`, `UserPoolClientId`, `ApiUrl`; `VITE_IMAGES_URL` só para ver fotos no `npm run dev`); `npm run build` em `frontend/`; `aws s3 sync frontend/dist s3://<SiteBucketName>`; abrir o `SiteUrl`.
   - Testes da Fase 1: Passos F/G (o `AccessDeniedException` proposital, depois a política IAM); cadastrar cliente e vendedor e conferir o grupo no cabeçalho do site.
   - Testes da Fase 2.3: `curl "$API_URL/products"` deve devolver `{"products":[],"nextCursor":null}`; um `POST /products` sem token deve dar `401` (barrado pelo authorizer); como cliente, deve dar `403`; como vendedor, `201`.
+  - Testes da Fase 3.2: como cliente, `PUT /cart/{productId}`, `GET /cart`, `DELETE /cart/{productId}`; `POST /orders` com carrinho vazio deve dar `400`, com itens deve dar `201` com `status: PENDING`, esvaziar o carrinho e deixar uma mensagem na fila (console do SQS → "Send and receive messages" → "Poll for messages"); como vendedor, deve dar `403`.
   - Testes da Fase 2.4: como vendedor, criar produtos com e sem foto (testar também uma foto acima de 2 MB, que o S3 deve recusar); conferir a vitrine sem login, os filtros de categoria e vendedor, o "Load more" e o detalhe; como cliente, conferir que o botão "Sell" não aparece.
 
 ## Decisões
@@ -35,6 +38,9 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 | Fotos na vitrine (11/12) | Aprovado pelo usuário além do guia: o CloudFront do site ganhou o caminho `products/*`, que busca no bucket de imagens com OAC. O bucket continua privado, as fotos têm cache e HTTPS e ficam no free tier do CloudFront. |
 | Arquivo de variáveis do front (11/12) | `frontend/.env` (fora do Git pelo `.gitignore` da raiz) + `frontend/.env.example` no Git, por preferência do usuário: é o padrão mais reconhecido, e um `.env` commitado pareceria vazamento. O site é estático, então as variáveis são lidas só no `npm run build`, na máquina de quem publica. |
 | Ordem do `StatusIndex` (11/12) | Escolha do usuário: sort key `createdAt` (data ISO 8601, que ordenada como texto fica em ordem de tempo). Os pedidos de um status saem do mais antigo para o mais novo, como uma fila. A outra opção era `SK` (`ORDER#<orderId>`), mas o id é aleatório e não daria ordem útil. |
+| Carrinho na tabela (11/12) | Escolha do usuário: o carrinho mora na tabela (como a 3.1 modela), com 3 rotas além do guia: `GET /cart`, `PUT /cart/{productId}` e `DELETE /cart/{productId}`. Limites: até 20 produtos diferentes e 10 unidades de cada, para o checkout caber numa transação do DynamoDB. A outra opção (carrinho só no navegador) deixaria os itens `CART#` sem uso. |
+| Fila na 3.2 (11/12) | Escolha do usuário: a fila simples nasce na 3.2, porque a Lambda de pedidos já publica nela. A Fase 4 acrescenta a DLQ e o consumidor. Criptografia gerenciada pelo SQS (grátis, sem KMS). |
+| Checkout seguro (11/12) | O pedido usa o **preço atual** do produto, nunca o do navegador nem o copiado no carrinho. Pedido gravado e carrinho esvaziado numa **transação** (tudo ou nada); cada linha do carrinho confere a quantidade lida, então clique duplo ou carrinho alterado no meio dá `409`. Limite conhecido: se o envio à fila falhar depois da transação, o pedido fica `PENDING` sem mensagem (em produção: DynamoDB Streams ou o padrão *outbox*, bom tópico para "o que eu faria diferente"). |
 | Uma Lambda por função (11/12) | `ListProducts` só lê, `CreateProduct` só grava e `ImageUpload` só atualiza: cada uma tem apenas a ação do DynamoDB de que precisa (least privilege da Fase 0.1). |
 | O que vai além do guia (27/11) | **Só duas correções** necessárias para o cadastro funcionar (detalhes abaixo). Sem testes automatizados e sem retenção de log extra. |
 | Itens pagos (27/11 e 08/12) | Route 53: código pronto e desligado, **sem domínio** (não será testado). Fase 6: código pronto e desligado, testada por poucas horas no fim e destruída. |
@@ -85,13 +91,13 @@ Depois: confirmar a assinatura no e-mail "AWS Notification - Subscription Confir
 | # | Item do guia | Como fica aqui | Status |
 |---|---|---|---|
 | 3.1 | Mesma tabela: `PK=USER#…`, `SK=CART#<productId>` e `SK=ORDER#<orderId>`, GSI por status do pedido | GSI `StatusIndex` (`status` + `createdAt`, 5/5) na `Database`; carrinho e pedidos não mudam a tabela | ✅ código / 🔒 deploy |
-| 3.2 | Lambda de pedidos: grava `PENDING` e publica no SQS | Lambda `orders` | ⏳ |
-| 3.3 | Tela de checkout | `frontend/` | ⬜ |
+| 3.2 | Lambda de pedidos: grava `PENDING` e publica no SQS | Fila `OrdersQueue` (`lib/constructs/queue.ts`), Lambdas do carrinho (`GetCart`, `SetCartItem`, `RemoveCartItem`) e `CreateOrder` (`POST /orders`) | ✅ código / 🔒 deploy |
+| 3.3 | Tela de checkout | `frontend/` | ⏳ |
 
 ### Fase 4: Processamento Assíncrono
 | # | Item do guia | Como fica aqui | Status |
 |---|---|---|---|
-| 4.1 | SQS recebe "pedido criado" | Fila (+ DLQ) | ⬜ |
+| 4.1 | SQS recebe "pedido criado" | Fila criada na 3.2; aqui entra a DLQ | ⬜ |
 | 4.2 | Lambda consumidora (event source mapping) simula pagamento → `APPROVED` | Lambda `payment` | ⬜ |
 | 4.3 | SNS por e-mail: "Seu pedido #123 foi aprovado!" | Tópico SNS | ⬜ |
 

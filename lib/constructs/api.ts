@@ -3,6 +3,7 @@ import * as apigw from "aws-cdk-lib/aws-apigatewayv2";
 import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as lambda from "aws-cdk-lib/aws-lambda";
+import * as sqs from "aws-cdk-lib/aws-sqs";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { HttpUserPoolAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
@@ -14,6 +15,7 @@ export interface ApiProps {
   userPoolClient: cognito.IUserPoolClient;
   table: dynamodb.ITable;
   imageUploadFunction: lambda.IFunction;
+  ordersQueue: sqs.IQueue;
 }
 
 export class Api extends Construct {
@@ -22,21 +24,45 @@ export class Api extends Construct {
   constructor(scope: Construct, id: string, props: ApiProps) {
     super(scope, id);
 
-    const productFunction = (name: string, folder: string) =>
+    const apiFunction = (name: string, folder: string, environment: Record<string, string> = {}) =>
       new NodejsFunction(this, name, {
         entry: path.join(__dirname, `../../lambda/${folder}/index.ts`),
         runtime: lambda.Runtime.NODEJS_22_X,
         timeout: cdk.Duration.seconds(10),
         memorySize: 128,
-        environment: { TABLE_NAME: props.table.tableName },
+        environment: { TABLE_NAME: props.table.tableName, ...environment },
       });
 
     // One Lambda per job, each with only the permission it needs (least privilege)
-    const listProducts = productFunction("ListProducts", "list-products");
+    const listProducts = apiFunction("ListProducts", "list-products");
     props.table.grant(listProducts, "dynamodb:Query", "dynamodb:Scan"); // read only (table and its index)
 
-    const createProduct = productFunction("CreateProduct", "create-product");
+    const createProduct = apiFunction("CreateProduct", "create-product");
     props.table.grant(createProduct, "dynamodb:PutItem"); // write one item, nothing else
+
+    // Cart (Phase 3): items in the user's drawer, PK=USER#<sub> / SK=CART#<productId>
+    const getCart = apiFunction("GetCart", "get-cart");
+    props.table.grant(getCart, "dynamodb:Query"); // opens only the user's drawer
+
+    const setCartItem = apiFunction("SetCartItem", "set-cart-item");
+    props.table.grant(setCartItem, "dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem");
+
+    const removeCartItem = apiFunction("RemoveCartItem", "remove-cart-item");
+    props.table.grant(removeCartItem, "dynamodb:DeleteItem");
+
+    // Orders (Phase 3.2): checkout writes a PENDING order and publishes to the queue
+    const createOrder = apiFunction("CreateOrder", "create-order", {
+      QUEUE_URL: props.ordersQueue.queueUrl,
+    });
+    // The transaction (order + cart cleanup) needs PutItem and DeleteItem
+    props.table.grant(
+      createOrder,
+      "dynamodb:Query",
+      "dynamodb:BatchGetItem",
+      "dynamodb:PutItem",
+      "dynamodb:DeleteItem",
+    );
+    props.ordersQueue.grantSendMessages(createOrder); // can publish, cannot read or delete messages
 
     // HTTP API: the "building lobby". Simpler and cheaper than the REST API
     const httpApi = new apigw.HttpApi(this, "HttpApi", {
@@ -46,7 +72,12 @@ export class Api extends Construct {
       // Any origin is fine: access is controlled by the Authorization header, not by cookies.
       corsPreflight: {
         allowOrigins: ["*"],
-        allowMethods: [apigw.CorsHttpMethod.GET, apigw.CorsHttpMethod.POST],
+        allowMethods: [
+          apigw.CorsHttpMethod.GET,
+          apigw.CorsHttpMethod.POST,
+          apigw.CorsHttpMethod.PUT,
+          apigw.CorsHttpMethod.DELETE,
+        ],
         allowHeaders: ["authorization", "content-type"],
         maxAge: cdk.Duration.hours(1),
       },
@@ -86,6 +117,35 @@ export class Api extends Construct {
       path: "/products/{productId}/image",
       methods: [apigw.HttpMethod.POST],
       integration: new HttpLambdaIntegration("ImageUploadIntegration", props.imageUploadFunction),
+      authorizer,
+    });
+
+    // Cart and orders: always protected (the Lambdas then check the customer group)
+    httpApi.addRoutes({
+      path: "/cart",
+      methods: [apigw.HttpMethod.GET],
+      integration: new HttpLambdaIntegration("GetCartIntegration", getCart),
+      authorizer,
+    });
+
+    httpApi.addRoutes({
+      path: "/cart/{productId}",
+      methods: [apigw.HttpMethod.PUT],
+      integration: new HttpLambdaIntegration("SetCartItemIntegration", setCartItem),
+      authorizer,
+    });
+
+    httpApi.addRoutes({
+      path: "/cart/{productId}",
+      methods: [apigw.HttpMethod.DELETE],
+      integration: new HttpLambdaIntegration("RemoveCartItemIntegration", removeCartItem),
+      authorizer,
+    });
+
+    httpApi.addRoutes({
+      path: "/orders",
+      methods: [apigw.HttpMethod.POST],
+      integration: new HttpLambdaIntegration("CreateOrderIntegration", createOrder),
       authorizer,
     });
   }
