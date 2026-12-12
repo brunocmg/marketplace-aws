@@ -142,6 +142,43 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | **Alarme** | Uma regra que observa uma métrica e muda de estado (`OK` → `ALARM`) quando ela passa de um valor; pode mandar e-mail por SNS. O nosso, `marketplace-orders-dlq-not-empty`, dispara com 1 mensagem na DLQ. |
 | **`treatMissingData: NOT_BREACHING`** | O que o alarme faz quando não chega dado: considera "tudo bem". Uma fila parada não manda métricas, e isso não é problema. |
 
+### Bônus: rede, container e banco relacional (Fase 6)
+| Termo | O que é |
+|---|---|
+| **Terraform** | Outra ferramenta de IaC, da HashiCorp (não da AWS). Em vez de TypeScript, usa a linguagem **HCL** (arquivos `.tf`) e fala direto com a AWS, sem CloudFormation. Ter CDK e Terraform no portfólio mostra as duas escolas. |
+| **Provider** | O "plugin" do Terraform para um serviço. O `hashicorp/aws` (versão `~> 6.0`) sabe criar os recursos da AWS. |
+| **Arquivo de estado (`terraform.tfstate`)** | O **caderno** em que o Terraform anota o que criou, para saber o que mudar ou apagar depois. Pode guardar senhas e IDs da conta: **nunca vai para o Git**. O nosso é local, porque o ambiente vive poucas horas. |
+| **`.terraform.lock.hcl`** | A "nota fiscal" das versões exatas dos providers. Vai para o Git, para todo mundo usar as mesmas. |
+| **`init` / `fmt` / `validate`** | `init` baixa o provider; `fmt` arruma a formatação; `validate` confere se o código faz sentido. Os três rodam **sem conta**: é como validamos a Fase 6. |
+| **`plan` / `apply` / `destroy`** | `plan` mostra o que será criado, mudado ou apagado, sem fazer nada; `apply` faz; `destroy` apaga tudo. Equivalem a `cdk diff`, `cdk deploy` e `cdk destroy`. |
+| **`-target`** | Aplica só um recurso. Usamos para criar o ECR antes do resto, porque o container precisa da imagem lá dentro para subir. |
+| **VPC** | O **condomínio fechado**: a sua rede isolada dentro da AWS. A nossa usa os endereços `10.0.0.0/16`. |
+| **CIDR** | O jeito de escrever uma faixa de endereços. `10.0.0.0/16` são cerca de 65 mil endereços; `10.0.1.0/24`, 256. |
+| **Subnet pública** | Uma **rua** do condomínio com saída para a internet (rota até o Internet Gateway). Temos duas, em zonas diferentes. |
+| **Zona de disponibilidade (AZ)** | Um prédio de data center separado dentro da região. O RDS exige subnets em pelo menos **duas**, mesmo sendo Single-AZ. |
+| **Internet Gateway** | A **portaria** do condomínio: a saída para a internet. É grátis. |
+| **NAT Gateway** | A saída para a internet de quem está numa subnet **privada**. Custa cerca de US$ 32 por mês, mesmo parado; por isso o guia pede subnet pública com IP próprio. |
+| **Tabela de rotas** | As **placas** do condomínio: "o que não é da VPC (`0.0.0.0/0`) segue para a portaria". |
+| **Security group** | O **porteiro** de cada recurso: diz quais portas aceitam entrada e de quem. Pode apontar para outro porteiro: o do banco aceita a porta 5432 **só de quem tem o porteiro do container**. |
+| **Banco relacional / PostgreSQL** | Banco com **tabelas, linhas e SQL**, que liga dados com `JOIN`. É o oposto do DynamoDB (buscas só pelas chaves). O PostgreSQL é o banco relacional de código aberto mais pedido em vagas. |
+| **RDS** | O PostgreSQL **administrado pela AWS**: ela instala, atualiza e cuida do disco; você só usa. O nosso é o menor (`db.t4g.micro`, 20 GB). |
+| **Single-AZ × Multi-AZ** | Single-AZ: uma cópia só, numa zona (barato, bom para demo). Multi-AZ: uma reserva pronta em outra zona, que assume se a primeira cair (o dobro do preço, para produção). |
+| **DB subnet group** | A lista das ruas onde o RDS pode morar: as duas subnets públicas. Mesmo nelas, o banco **não tem IP público**: é uma casa sem porta para a rua. |
+| **Secrets Manager** | O **cofre** de senhas da AWS. Com `manage_master_user_password`, o próprio RDS cria a senha e a guarda lá: ninguém a vê, nem o código, nem o arquivo de estado. |
+| **TLS / pacote de certificados** | A conexão criptografada com o banco, que o RDS exige. A imagem leva o pacote oficial de certificados da AWS (`rds-ca.pem`) para conferir que fala com o banco certo. |
+| **Snapshot** | Uma "foto" do disco do banco. Por padrão, o RDS tira uma ao ser apagado, e ela é cobrada todo mês; com `skip_final_snapshot`, o `destroy` não deixa nada para trás. |
+| **Container / imagem** | O programa **empacotado com tudo de que precisa** para rodar igual em qualquer lugar. A imagem é a "receita congelada"; o container é ela rodando. |
+| **Docker / `Dockerfile`** | A ferramenta que monta e roda imagens, e o arquivo com a receita. O nosso tem dois estágios (*multi-stage*): o primeiro "cozinha" (compila o TypeScript) e o segundo leva só o prato pronto. |
+| **ECR** | O **armário** de imagens Docker da AWS, de onde o ECS puxa o container. |
+| **ECS / Fargate** | O ECS mantém containers rodando; o Fargate é o modo **sem servidor para cuidar**: você diz CPU e memória (o mínimo: 0,25 vCPU e 512 MB) e a AWS arruma a máquina. Paga-se por hora ligada. |
+| **Cluster** | O agrupamento lógico onde as tasks rodam. Sozinho, não custa nada. |
+| **Task definition / task** | A task definition é a **ficha** do container (imagem, CPU, memória, porta, variáveis, segredos, logs); a task é uma cópia rodando dessa ficha. |
+| **Service** | Garante que sempre haja **N tasks** rodando (aqui, 1): se uma cai, ele sobe outra. Cada task nova ganha um **IP público novo**. |
+| **Role de execução × task role** | A role de execução é a permissão do **ECS** (puxar a imagem, ler o segredo, gravar logs); a task role seria a da **aplicação** para chamar a AWS. A nossa API não chama a AWS, então não tem task role. |
+| **`secrets` na task definition** | O ECS busca a chave `password` do segredo e a entrega ao container como a variável `DB_PASSWORD`, sem ela passar pelo código. |
+| **SIGTERM** | O aviso "vou desligar você" que o ECS manda antes de parar uma task. A API termina as requisições abertas e fecha as conexões com o banco. |
+| **Load balancer (ALB)** | Um "recepcionista" com endereço fixo e HTTPS que distribui as visitas entre as tasks. Não usamos (cobra por hora; o guia pede IP próprio); fica para o "o que eu faria diferente". |
+
 ## Nomes: guia (PT) → código (EN)
 
 | Guia | Código |
@@ -183,3 +220,8 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | alarme da DLQ (além do guia, aprovado) | `marketplace-orders-dlq-not-empty`, tópico `AlertsTopic` ("Marketplace alerts"), e-mail por `-c alertEmail=...` |
 | tela de checkout (Fase 3.3) | `frontend/src/Cart.tsx`; botões "Add to cart" / "Sign in to buy" em `Showcase.tsx` |
 | atributo `custom:role` (o guia também cita `custom:perfil`, que é um erro) | `custom:role` |
+| segundo ambiente em Terraform, "workspace separado" (Fase 6) | pasta `terraform/` com estado local próprio: `versions.tf`, `network.tf`, `database.tf`, `container.tf`, `outputs.tf` |
+| subnet pública, sem NAT (Fase 6; o guia não dá nomes) | `aws_vpc.main` (`10.0.0.0/16`), `aws_subnet.public` (2), `aws_internet_gateway.main`, `aws_route_table.public` |
+| RDS Single-AZ (Fase 6; o guia não dá nomes) | `aws_db_instance.main`, identificador `marketplace-db` (PostgreSQL 17), banco `marketplace`, usuário `marketplace_admin`; *subnet group* e *security group* `marketplace-db`; outputs `db_endpoint` e `db_secret_arn` |
+| ECS/Fargate (Fase 6; o guia não diz o que roda) | API em `container/` (`GET /health`, `GET /products`, tabela `products`); ECR `marketplace-container`, cluster `marketplace`, task definition `marketplace-container`, service `marketplace-app`, role `marketplace-container-execution`, *security group* `marketplace-app`, log group `/ecs/marketplace-container` |
+| variáveis do container | `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (do segredo do RDS), `PORT` (8080), `DB_SSL=false` só no teste local |

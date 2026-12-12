@@ -56,7 +56,7 @@ O usuário **reinicia o chat ao fim de cada fase**, então o registro precisa es
   - Na rodada final, a ordem é: usuário IAM (Fase 0.1) → deploy da `BillingGuard` → demais stacks → testes → `cdk destroy`.
   - Depois de publicado no portfólio, o projeto fica **com custo zero** (tudo destruído).
   - **Sem domínio próprio:** o código do Route 53 (Fase 5.2) fica pronto e desligado pela flag `-c domain=...`, que nunca é usada, nem nos testes. Com ela, a stack principal vai para `us-east-1` (exigência do certificado do CloudFront). O site usa `xxxx.cloudfront.net`.
-  - **Fase 6** (Terraform ECS/RDS): código pronto, nunca aplicado por padrão. O usuário vai testar por poucas horas no fim e destruir.
+  - **Fase 6** (Terraform ECS/RDS): código pronto (fechada em 12/12/2026), nunca aplicado por padrão. O usuário vai testar por poucas horas no fim e destruir. Sem load balancer e sem NAT: acesso pelo IP público da task, porta 8080. O guia não diz o que o container roda: por escolha do usuário, é a API de `container/`.
   - Prefira recursos do free tier permanente (Lambda, DynamoDB provisionado ≤ 25 RCU/WCU, Cognito, SQS, SNS, CloudFront). Nada de NAT Gateway, RDS ligado, Secrets Manager ou KMS com chave própria fora da Fase 6.
 - **Nunca coloque no repositório** e-mail, ID de conta, chaves ou credenciais. O e-mail de alerta entra por contexto: `-c alertEmail=...` (usado pelas duas stacks: budgets/cobrança e alarme da DLQ).
 
@@ -96,6 +96,15 @@ frontend/src/Orders.tsx             "My orders" (além do guia): pedidos com sta
 frontend/src/api.ts                 cliente da API em <VITE_SITE_URL>/api (access token no Authorization, upload em 3 passos, URL das fotos, carrinho e pedidos)
 frontend/src/amplify.ts             configura o Amplify com VITE_USER_POOL_ID e VITE_USER_POOL_CLIENT_ID
 frontend/.env.example               modelo do frontend/.env (fora do Git): IDs do Cognito e VITE_SITE_URL (vazia no site publicado, SiteUrl no npm run dev)
+terraform/                          Fase 6 (bônus): segundo ambiente em Terraform, estado local fora do Git (.terraform/, *.tfstate, *.tfvars no .gitignore); nunca aplicado por padrão
+terraform/versions.tf               provider AWS ~> 6.0, sem região fixa (vem do perfil da CLI); .terraform.lock.hcl vai para o Git
+terraform/network.tf                6.1: VPC 10.0.0.0/16, 2 subnets públicas em 2 AZs, Internet Gateway (sem NAT) e tabela de rotas
+terraform/database.tf               6.2: RDS PostgreSQL 17 db.t4g.micro Single-AZ, privado, senha gerada pelo RDS no Secrets Manager, sem backups nem snapshot final
+terraform/container.tf              6.3b: ECR, cluster, task definition Fargate (0,25 vCPU/512 MB, x86_64, DB_PASSWORD do segredo), service com IP público, role de execução, security groups (8080 aberta; banco só do container) e log group
+terraform/outputs.tf                IDs da rede, db_endpoint, db_secret_arn, URL do ECR, nomes do cluster e do service
+container/                          6.3a: API do ECS (Node 22 + TypeScript, node:http + pg); tsconfig próprio, excluído do tsconfig da raiz
+container/src/index.ts              GET /health (versão do PostgreSQL) e GET /products; cria a tabela products com 5 exemplos; 503 sem o banco; TLS com rds-ca.pem (DB_SSL=false só local)
+container/Dockerfile                dois estágios, usuário node, pacote de certificados do RDS na imagem
 ```
 
 ## Comandos
@@ -107,7 +116,10 @@ npx cdk synth -c alertEmail=x@exemplo.com # idem, criando também os budgets e o
 npx cdk synth -c domain=example.com       # confere o código do domínio próprio (Fase 5.2), que nunca é implantado
 cd frontend && npm run build              # confere tipos e gera o site em frontend/dist
 cd frontend && npm run dev                # roda o site localmente (login e API reais só após o deploy)
+cd terraform && terraform init && terraform fmt -check && terraform validate   # Fase 6, sem conta
+cd container && npx tsc --noEmit          # tipos da API do container
+docker build -t marketplace-container:local container   # imagem; teste com postgres:17-alpine no docs/roteiro/README.md
 ```
 
-- **Não rode `cdk deploy`** fora da rodada final combinada com o usuário.
+- **Não rode `cdk deploy`** fora da rodada final combinada com o usuário. O mesmo vale para `terraform plan`, `apply` e `destroy` (Fase 6: só no fim, por poucas horas, depois do `cdk destroy`).
 - `npm test` falha (não há testes, por decisão do usuário). Ignore.
