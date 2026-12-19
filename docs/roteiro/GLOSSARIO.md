@@ -17,6 +17,9 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | **`cdk synth`** | Gera o CloudFormation **sem tocar na conta**. É como validamos tudo até a rodada final. |
 | **`cdk deploy`** | Cria de verdade os recursos na conta. **Só na rodada final.** |
 | **`cdk bootstrap`** | Preparação feita uma vez por conta/região, para o CDK ter onde guardar os pacotes. |
+| **`CDKToolkit`** | A stack que o `cdk bootstrap` cria: o **canteiro de obras** do CDK, com um bucket para os `.zip` das Lambdas (o almoxarifado) e as roles que o deploy usa (os crachás da equipe). |
+| **`ROLLBACK_COMPLETE`** | Estado de uma stack cuja criação falhou: o CloudFormation desfez tudo o que tinha criado. Ela não pode ser atualizada, só apagada antes de tentar de novo. |
+| **Verificação de conta (CloudFront)** | Trava da AWS em contas novas ou com pouco uso: a primeira distribuição CloudFront só é criada depois que o suporte verifica a conta (caso grátis em Account and billing). |
 | **`cdk destroy`** | Apaga a stack e tudo o que ela criou. Usado depois dos testes para voltar ao custo zero. |
 | **Região** | Local físico dos servidores da AWS (ex.: `us-east-1`, na Virgínia). Alguns serviços de cobrança só existem em `us-east-1`. |
 | **Free tier (always free)** | Cotas grátis para sempre em alguns serviços (Lambda, DynamoDB, Cognito, SQS, SNS, CloudFront…). É o que mantém o projeto quase de graça. |
@@ -33,6 +36,10 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | Termo | O que é |
 |---|---|
 | **IAM** | O "controle de crachás" da AWS: quem pode fazer o quê. Por padrão, **tudo é proibido**. |
+| **Usuário root** | O **dono do prédio, com a chave-mestra**: o e-mail com que a conta AWS foi criada. Pode tudo e nada o limita, por isso fica guardado com MFA e só é usado para tarefas de dono. |
+| **MFA** | O segundo fator do login (o código de 6 dígitos do app autenticador). Uma tranca extra: só a senha não basta para entrar. |
+| **Access key** | O **crachá da máquina**: um ID e um segredo que deixam a CLI, o CDK e o Terraform falarem com a AWS. É uma senha: nunca vai para arquivo do projeto, print ou chat. |
+| **Perfil da CLI** | Um conjunto de credenciais e região com nome, salvo em `~/.aws/` (fora do repositório). O nosso é `marketplace`; `export AWS_PROFILE=marketplace` diz ao terminal para usá-lo. |
 | **Usuário IAM** | Um login seu, de desenvolvedor, para não usar a conta root no dia a dia (Fase 0.1, rodada final). |
 | **Role (de execução)** | A "identidade" com que um serviço roda. Toda Lambda tem a sua. |
 | **Política IAM** | A lista do que uma identidade pode fazer. A Lambda de pós-confirmação só pode `AdminAddUserToGroup` (e, desde a Fase 4.3, `sns:Subscribe` no tópico de pedidos). |

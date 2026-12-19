@@ -56,8 +56,9 @@ O usuário **reinicia o chat ao fim de cada fase**, então o registro precisa es
   - Na rodada final, a ordem é: usuário IAM (Fase 0.1) → deploy da `BillingGuard` → demais stacks → testes → `cdk destroy`.
   - Depois de publicado no portfólio, o projeto fica **com custo zero** (tudo destruído).
   - **Sem domínio próprio:** o código do Route 53 (Fase 5.2) fica pronto e desligado pela flag `-c domain=...`, que nunca é usada, nem nos testes. Com ela, a stack principal vai para `us-east-1` (exigência do certificado do CloudFront). O site usa `xxxx.cloudfront.net`.
-  - **Fase 6** (Terraform ECS/RDS): código pronto (fechada em 12/12/2026), nunca aplicado por padrão. O usuário vai testar por poucas horas no fim e destruir. Sem load balancer e sem NAT: acesso pelo IP público da task, porta 8080. O guia não diz o que o container roda: por escolha do usuário, é a API de `container/`.
+  - **Fase 6** (Terraform ECS/RDS): código pronto (fechada em 12/12/2026), nunca aplicado por padrão. **Já aplicada, testada e destruída em 18/12/2026** (feita antes do marketplace enquanto o suporte verificava a conta); só reaplicar se o usuário pedir para refazer mídias. O usuário vai testar por poucas horas no fim e destruir. Sem load balancer e sem NAT: acesso pelo IP público da task, porta 8080. O guia não diz o que o container roda: por escolha do usuário, é a API de `container/`.
   - Prefira recursos do free tier permanente (Lambda, DynamoDB provisionado ≤ 25 RCU/WCU, Cognito, SQS, SNS, CloudFront). Nada de NAT Gateway, RDS ligado, Secrets Manager ou KMS com chave própria fora da Fase 6.
+- **Mídias:** o usuário manda cada print (e prints dos momentos-chave dos vídeos) para conferir antes de guardar: privacidade (ID da conta no canto do console, na URL e em ARNs; URL do ECR; e-mails pessoais; tokens), conteúdo e legibilidade. Prints mandados no chat podem conter o ID da conta: nunca repetir o número.
 - **Nunca coloque no repositório** e-mail, ID de conta, chaves ou credenciais. O e-mail de alerta entra por contexto: `-c alertEmail=...` (usado pelas duas stacks: budgets/cobrança e alarme da DLQ).
 
 ## Estrutura do código
@@ -121,5 +122,6 @@ cd container && npx tsc --noEmit          # tipos da API do container
 docker build -t marketplace-container:local container   # imagem; teste com postgres:17-alpine no docs/roteiro/README.md
 ```
 
+- **Rodada final (em andamento):** o usuário roda os comandos que mudam a conta no Git Bash, com `export AWS_PROFILE=marketplace` e `export MSYS_NO_PATHCONV=1`. Claude pode fazer só leituras pela CLI (`--profile marketplace`) para conferir o estado, sem mostrar o ID da conta. Estado atual e próximas etapas: "Onde paramos" em `docs/roteiro/README.md`.
 - **Não rode `cdk deploy`** fora da rodada final combinada com o usuário. O mesmo vale para `terraform plan`, `apply` e `destroy` (Fase 6: só no fim, por poucas horas, depois do `cdk destroy`).
 - `npm test` falha (não há testes, por decisão do usuário). Ignore.
