@@ -1,6 +1,8 @@
 # Roteiro do Serverless Marketplace (seguindo o guia oficial)
 
-A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só registra **como** cada item do guia vira código aqui, o que já foi feito e as decisões tomadas. O roteiro antigo, montado antes do guia chegar, ficou em [`_antigo/`](_antigo/README.md) apenas como referência.
+A fonte da verdade é o [guia oficial](guia-oficial.pdf), disponibilizado pelo **AWS Student Builder Group at UNIFACS (AWS SBG UNIFACS)**. No Git ficam só as 2 primeiras páginas (a visão geral das Fases 0 a 6), com a [tradução em inglês](official-guide.pdf); a cópia completa, com o código detalhado da Fase 1, fica só na máquina do usuário (`guia-oficial-completo.pdf`, no `.gitignore`). Este arquivo registra **como** cada item do guia vira código aqui, o que já foi feito e as decisões tomadas.
+
+> **⚠️ Limpeza final (antes de publicar o portfólio):** ao terminar o projeto, deixar em `docs/` só os documentos finais. Tirar as marcas de progresso (✅, "Onde paramos", próximas etapas, datas de andamento, instruções de retomada e mudanças temporárias), e manter o que explica o projeto: o mapa guia → código, as decisões e o glossário. Este aviso também sai.
 
 ## Onde paramos (18/12/2026)
 
@@ -18,6 +20,7 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
     6. **Parte E:** `npx cdk destroy ServerlessMarketplace -c alertEmail=...` e apagar os log groups retidos `/aws/lambda/ServerlessMarketplace*` (os 10 das Lambdas têm `Retain`).
     7. **Parte G:** conferir o console; no dia seguinte, o custo no Billing (F24); limpar o bootstrap (esvaziar e apagar o bucket `cdk-hnb659fds-assets-...`, apagar o ECR `cdk-...-container-assets` e a stack `CDKToolkit`); a `BillingGuard` fica no ar (grátis); desativar a access key quando não precisar mais da CLI.
     8. **Portfólio:** README (guia original primeiro, depois as adições; em inglês e depois em português) e post do LinkedIn com as mídias.
+  - **Portfólio, adiantado enquanto o suporte não responde (18/12):** ✅ documentos arrumados (guia com só 2 páginas + tradução `official-guide.pdf`, `_antigo/` removida, `LICENSE` MIT, aviso de limpeza final no topo; pasta renomeada para `docs/guide/` e `docs/images/` criada) · ✅ diagrama de arquitetura (`docs/images/architecture.drawio`, com 2 páginas, exportado em `architecture.png` e `architecture-phase6.png`). **Próximas, em ordem:** README (EN e PT, com espaços para as mídias) + About/topics do GitHub → currículo → projeto do LinkedIn (EN) → descrição do portfólio → rascunho do post (fecha depois do vídeo V03).
   - **Pendente do usuário:** dizer se o Gmail da demo é o e-mail root da conta AWS (se for, criar outro Gmail só para a demo, porque ele aparece nas mídias).
 - **Todo o código do guia está pronto (Fases 0 a 6).**
 - **Fase 6 fechada** (12/12), bônus opcional: um segundo ambiente em **Terraform** (pasta `terraform/`, estado próprio) com ECS/Fargate em subnet pública (sem NAT) e RDS Single-AZ. Pela decisão "Itens pagos", o código fica pronto e **nunca é aplicado por padrão**; o usuário testa por poucas horas no fim e roda `terraform destroy`. Dividida em 6.1 rede → 6.2 banco → 6.3a API do container → 6.3b ECS → 6.4 demo e destroy (rodada final).
@@ -51,7 +54,7 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 
 | Tema | Decisão |
 |---|---|
-| Idioma (27/11) | Código, nomes de recursos e comentários **em inglês**. A estrutura, a ordem e os recursos seguem o guia. Ver o [glossário](GLOSSARIO.md). |
+| Idioma (27/11) | Código, nomes de recursos e comentários **em inglês**. A estrutura, a ordem e os recursos seguem o guia. Ver o [glossário](GLOSSARY.md). |
 | `autoDeleteObjects` (09/12) | Acrescentado ao bucket do site, com aprovação do usuário: o S3 não apaga bucket com arquivos, e sem isso o `cdk destroy` falharia. Cria uma Lambda auxiliar (free tier). |
 | Bucket de imagens (11/12) | Aprovados pelo usuário além do guia: **CORS** só para `POST` (sem ele o navegador não envia direto ao S3), **`autoDeleteObjects`** (igual ao do site) e **POST pré-assinado com limite de 2 MB e só imagens** (o "upload restrito" do guia). As fotos são exibidas pelo CloudFront (ver "Fotos na vitrine"). |
 | Seed (11/12 e 17/12) | O guia não tem seed. Escolha do usuário na rodada final: o catálogo é cadastrado **pelo próprio site**, como vendedor (12 produtos nas 6 categorias, um sem foto), sem script além do guia. O cadastro também serve de teste da 2.4. |
@@ -82,7 +85,11 @@ A fonte da verdade é o [guia oficial](guia-oficial.pdf). Este arquivo só regis
 | O que vai além do guia (27/11) | **Só duas correções** necessárias para o cadastro funcionar (detalhes abaixo). Sem testes automatizados e sem retenção de log extra. |
 | Itens pagos (27/11 e 08/12) | Route 53: código pronto e desligado, **sem domínio** (não será testado). Fase 6: código pronto e desligado, testada por poucas horas no fim e destruída. |
 | Conta AWS (09/12) | O projeto todo vai na **conta do próprio usuário, sem créditos**. Todos os deploys ficam para uma **rodada final de testes**; depois, `destroy` e custo zero. |
-| Roteiro no Git (11/12) | `docs/roteiro/` saiu do `.gitignore`: o material de estudo (guia, roteiro, glossário e `_antigo/`) fica no portfólio. Nada de dados pessoais nesses arquivos. |
+| Roteiro no Git (11/12) | `docs/guide/` saiu do `.gitignore`: o material de estudo (guia, roteiro e glossário) fica no portfólio. Nada de dados pessoais nesses arquivos. Em 18/12 a pasta virou `docs/guide/` (e o glossário, `GLOSSARY.md`), em inglês como o resto do repositório; as imagens do README ficam em `docs/images/`. |
+| Documentos do portfólio (18/12) | Escolhas do usuário: o guia no Git fica só com as **2 primeiras páginas** (`guia-oficial.pdf`) e ganha uma tradução em inglês (`official-guide.pdf`); a cópia completa fica fora do Git. O README cita o **AWS SBG UNIFACS** como quem disponibilizou o guia. A pasta `_antigo/` (roteiro feito antes do guia) saiu: não tinha mais uso e continua no histórico do Git. No fim, `docs/` fica só com os documentos finais (ver o aviso no topo). |
+| Licença (18/12) | Recomendação aceita pelo usuário: **MIT** para o código (padrão de portfólio, deixa qualquer um reaproveitar). Não cobre o guia, que é do clube. |
+| Diagrama de arquitetura (18/12) | Recomendação aceita pelo usuário, além do guia: um diagrama da arquitetura com ícones oficiais da AWS, usado no README, na capa do portfólio e no post do LinkedIn. Fonte editável `docs/images/architecture.drawio` (abre no draw.io), com 2 páginas: o marketplace serverless, com o fluxo da compra numerado de ① a ⑥, e a Fase 6 (Terraform). PNGs exportados ao lado. Feito sem conta AWS. |
+| Divulgação (18/12) | Escolhas do usuário: projeto do LinkedIn **em inglês**; post, currículo e portfólio **em português** (foco em recrutadores do Brasil). O "About" do GitHub fica sem website, porque o site é destruído depois dos testes. |
 | Método (09/12) | Etapa a etapa: explicar → o usuário pergunta e resume → implementar → o usuário commita. Ver o `CLAUDE.md` na raiz. |
 
 ### As duas correções em relação ao guia

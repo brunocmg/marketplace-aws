@@ -15,3 +15,6 @@ cdk.out
 *.tfstate.*
 *.tfvars
 crash.log
+
+# Full copy of the study club guide: only the first two pages go to Git
+docs/guide/guia-oficial-completo.pdf

@@ -6,12 +6,12 @@ Marketplace serverless na AWS (cadastro de cliente e vendedor, catálogo, carrin
 
 | Arquivo | Para que serve |
 |---|---|
-| `docs/roteiro/guia-oficial.pdf` | **Fonte da verdade.** Guia do clube, fases 0 a 6. Só a Fase 1 tem código detalhado. |
-| `docs/roteiro/README.md` | Mapa de cada item do guia para o código, **progresso** e **"Onde paramos"**. Leia antes de qualquer etapa. |
-| `docs/roteiro/GLOSSARIO.md` | Conceitos explicados de forma simples e a tabela de nomes guia (PT) → código (EN). |
-| `docs/roteiro/_antigo/` | Roteiro feito antes do guia chegar. **Não seguir**: é só referência histórica. |
+| `docs/guide/guia-oficial.pdf` | **Fonte da verdade.** Guia do AWS SBG UNIFACS, Fases 0 a 6 (só as 2 primeiras páginas vão para o Git). Tradução: `official-guide.pdf`. A cópia completa, com o código detalhado da Fase 1, fica só local: `guia-oficial-completo.pdf` (no `.gitignore`). |
+| `docs/guide/README.md` | Mapa de cada item do guia para o código, **progresso** e **"Onde paramos"**. Leia antes de qualquer etapa. |
+| `docs/guide/GLOSSARY.md` | Conceitos explicados de forma simples e a tabela de nomes guia (PT) → código (EN). |
+| `docs/images/` | Mídias usadas no README (diagrama, poucos prints e GIFs). O arquivo completo de prints e vídeos fica fora do repositório, na pasta de mídias do usuário. |
 
-`docs/roteiro/` vai para o Git (desde 11/12/2026): o material de estudo fica no portfólio junto com o código. Por isso vale a mesma regra do código: nada de e-mail, ID de conta ou credenciais nesses arquivos.
+`docs/guide/` vai para o Git (desde 11/12/2026): o material de estudo fica no portfólio junto com o código. Por isso vale a mesma regra do código: nada de e-mail, ID de conta ou credenciais nesses arquivos. Antes de publicar o portfólio, `docs/` fica só com os documentos finais, sem marcas de progresso (aviso no topo de `docs/guide/README.md`). O código tem licença MIT (`LICENSE`), que não cobre o guia do clube.
 
 ## Como trabalhar com o usuário
 
@@ -32,22 +32,22 @@ Regras de comunicação e commits:
 O usuário **reinicia o chat ao fim de cada fase**, então o registro precisa estar sempre em dia.
 
 **Ao fim de cada etapa** (junto com a mensagem de commit):
-- `docs/roteiro/README.md`: marcar o item como ✅ e atualizar **"Onde paramos"** (o que foi feito e qual é a próxima etapa). Assim, mesmo se o chat cair no meio da fase, nada se perde.
+- `docs/guide/README.md`: marcar o item como ✅ e atualizar **"Onde paramos"** (o que foi feito e qual é a próxima etapa). Assim, mesmo se o chat cair no meio da fase, nada se perde.
 
 **Ao fim de cada fase** (fechamento completo, antes de o usuário reiniciar o chat):
-1. `docs/roteiro/README.md`: conferir a fase inteira e o "Onde paramos" apontando para a primeira etapa da próxima fase.
-2. `docs/roteiro/GLOSSARIO.md`: acrescentar os conceitos novos da fase, em linguagem simples, e os nomes novos (guia → código).
+1. `docs/guide/README.md`: conferir a fase inteira e o "Onde paramos" apontando para a primeira etapa da próxima fase.
+2. `docs/guide/GLOSSARY.md`: acrescentar os conceitos novos da fase, em linguagem simples, e os nomes novos (guia → código).
 3. `CLAUDE.md`: atualizar a **Estrutura do código** (arquivos novos) e qualquer regra ou decisão nova.
 4. Avisar o usuário que a fase está fechada, entregar a mensagem de commit (`docs: ...`) e sugerir abrir um chat novo.
 
 ## Regras do projeto
 
 - **Seguir o guia oficial 100%.** O que foi feito diferente é refeito.
-- **Código em inglês**: identificadores, comentários, nomes de recursos, mensagens de erro, textos de tela. A estrutura e a ordem seguem o guia. Nomes: ver `GLOSSARIO.md` (grupos `customer`/`seller`, status `PENDING`/`APPROVED`).
+- **Código em inglês**: identificadores, comentários, nomes de recursos, mensagens de erro, textos de tela. A estrutura e a ordem seguem o guia. Nomes: ver `GLOSSARY.md` (grupos `customer`/`seller`, status `PENDING`/`APPROVED`).
 - **Nada além do guia, a não ser duas correções** que fazem o cadastro funcionar:
   1. `userPool.addTrigger(POST_CONFIRMATION, ...)`: o guia esquece de ligar a Lambda ao Cognito;
   2. a Lambda lê `custom:role`: o guia cria `role` mas lê `custom:perfil`, que não existe.
-  Acréscimos aprovados pelo usuário: `autoDeleteObjects` nos buckets do site e de imagens, para o `cdk destroy` funcionar com arquivos dentro; no bucket de imagens, CORS só para `POST` e POST pré-assinado com limite de 2 MB e só imagens; na API, CORS, throttling (10 req/s), `imageKey` gravado no produto e categorias fixas; fotos entregues pelo CloudFront do site (`products/*` → bucket de imagens, com OAC); carrinho na tabela com as rotas `GET /cart`, `PUT /cart/{productId}` e `DELETE /cart/{productId}` (até 20 produtos, 10 unidades de cada); a fila SQS criada já na 3.2; DLQ da fila de pedidos (3 tentativas, 14 dias); e-mail de pedido aprovado por cliente (inscrição SNS na pós-confirmação, com filtro por `userId`); "My orders" (`GET /orders` + tela); "Sign in to buy" para visitantes; alarme "mensagem na DLQ" com e-mail (tópico SNS próprio, endereço por `-c alertEmail=...`).
+  Acréscimos aprovados pelo usuário: `autoDeleteObjects` nos buckets do site e de imagens, para o `cdk destroy` funcionar com arquivos dentro; no bucket de imagens, CORS só para `POST` e POST pré-assinado com limite de 2 MB e só imagens; na API, CORS, throttling (10 req/s), `imageKey` gravado no produto e categorias fixas; fotos entregues pelo CloudFront do site (`products/*` → bucket de imagens, com OAC); carrinho na tabela com as rotas `GET /cart`, `PUT /cart/{productId}` e `DELETE /cart/{productId}` (até 20 produtos, 10 unidades de cada); a fila SQS criada já na 3.2; DLQ da fila de pedidos (3 tentativas, 14 dias); e-mail de pedido aprovado por cliente (inscrição SNS na pós-confirmação, com filtro por `userId`); "My orders" (`GET /orders` + tela); "Sign in to buy" para visitantes; alarme "mensagem na DLQ" com e-mail (tópico SNS próprio, endereço por `-c alertEmail=...`); diagrama de arquitetura (só documentação, para README, portfólio e LinkedIn).
   Partes opcionais do guia feitas por escolha do usuário (não são acréscimos): CloudFront na frente da API (`api/*`, stage `api`).
   O usuário quer que você **recomende** acréscimos que valham a pena para o portfólio (com o motivo), mas sempre perguntando antes. Todo acréscimo aprovado vai para a tabela "Decisões" do roteiro: ela alimenta a seção de adições do README do portfólio (guia original primeiro, depois as adições; em inglês e depois em português).
   Sem testes automatizados, sem retenção de log customizada, sem tags. Antes de acrescentar algo que o guia não pede, **pergunte**.
@@ -119,9 +119,9 @@ cd frontend && npm run build              # confere tipos e gera o site em front
 cd frontend && npm run dev                # roda o site localmente (login e API reais só após o deploy)
 cd terraform && terraform init && terraform fmt -check && terraform validate   # Fase 6, sem conta
 cd container && npx tsc --noEmit          # tipos da API do container
-docker build -t marketplace-container:local container   # imagem; teste com postgres:17-alpine no docs/roteiro/README.md
+docker build -t marketplace-container:local container   # imagem; teste com postgres:17-alpine no docs/guide/README.md
 ```
 
-- **Rodada final (em andamento):** o usuário roda os comandos que mudam a conta no Git Bash, com `export AWS_PROFILE=marketplace` e `export MSYS_NO_PATHCONV=1`. Claude pode fazer só leituras pela CLI (`--profile marketplace`) para conferir o estado, sem mostrar o ID da conta. Estado atual e próximas etapas: "Onde paramos" em `docs/roteiro/README.md`.
+- **Rodada final (em andamento):** o usuário roda os comandos que mudam a conta no Git Bash, com `export AWS_PROFILE=marketplace` e `export MSYS_NO_PATHCONV=1`. Claude pode fazer só leituras pela CLI (`--profile marketplace`) para conferir o estado, sem mostrar o ID da conta. Estado atual e próximas etapas: "Onde paramos" em `docs/guide/README.md`.
 - **Não rode `cdk deploy`** fora da rodada final combinada com o usuário. O mesmo vale para `terraform plan`, `apply` e `destroy` (Fase 6: só no fim, por poucas horas, depois do `cdk destroy`).
 - `npm test` falha (não há testes, por decisão do usuário). Ignore.

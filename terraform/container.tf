@@ -5,7 +5,7 @@ data "aws_region" "current" {}
 
 # --- Image repository ---------------------------------------------------------
 
-# The image is pushed here before the service can start (see docs/roteiro/README.md).
+# The image is pushed here before the service can start (see docs/guide/README.md).
 resource "aws_ecr_repository" "app" {
   name         = "marketplace-container"
   force_delete = true # terraform destroy also deletes the pushed images
