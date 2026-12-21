@@ -21,6 +21,8 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | **`ROLLBACK_COMPLETE`** | Estado de uma stack cuja criação falhou: o CloudFormation desfez tudo o que tinha criado. Ela não pode ser atualizada, só apagada antes de tentar de novo. |
 | **Verificação de conta (CloudFront)** | Trava da AWS em contas novas ou com pouco uso: a primeira distribuição CloudFront só é criada depois que o suporte verifica a conta (caso grátis em Account and billing). |
 | **`cdk destroy`** | Apaga a stack e tudo o que ela criou. Usado depois dos testes para voltar ao custo zero. |
+| **`UPDATE_ROLLBACK_COMPLETE`** | Estado de uma stack cuja **atualização** falhou: o CloudFormation voltou tudo para a versão anterior, que continua funcionando. Diferente do `ROLLBACK_COMPLETE`, ela pode ser atualizada de novo normalmente (aconteceu com um `-c alertEmail=SEU_EMAIL` literal). |
+| **Log group retido (`Retain`)** | Alguns recursos, como os logs das Lambdas, ficam na conta mesmo depois do `cdk destroy`, para ninguém perder histórico sem querer. Por isso, depois do `destroy`, eles são apagados à mão. |
 | **Região** | Local físico dos servidores da AWS (ex.: `us-east-1`, na Virgínia). Alguns serviços de cobrança só existem em `us-east-1`. |
 | **Free tier (always free)** | Cotas grátis para sempre em alguns serviços (Lambda, DynamoDB, Cognito, SQS, SNS, CloudFront…). É o que mantém o projeto quase de graça. |
 
@@ -84,6 +86,7 @@ Duas partes: os **conceitos** usados no projeto, explicados de forma simples, e 
 | **Paginação / `nextCursor`** | A lista vem em páginas de 20. O `nextCursor` é o "marcador de página" que o site devolve para buscar a próxima. |
 | **Centavos** | Dinheiro sempre como inteiro em centavos (R$ 19,90 = `1990`), porque `0.1 + 0.2 !== 0.3` em JavaScript. |
 | **URL pré-assinada (POST)** | O "código do armário": autoriza gravar **um** arquivo, **num** lugar, por **5 minutos**, com regras (até 2 MB, só imagem). O navegador envia a foto direto ao S3, sem credencial da AWS. |
+| **Duas camadas de validação** | O site confere o tamanho da foto **antes** de enviar (a portaria do prédio), e o S3 confere de novo pela regra assinada (a fechadura do apartamento). Quem chama a API sem o site pula a portaria, mas não a fechadura: o S3 responde `400 EntityTooLarge`. Por isso a regra que vale é sempre a do servidor. |
 | **CORS** | Regra que o navegador aplica quando um site chama **outro domínio**. O destino (o bucket de imagens, a API) precisa dizer que aceita. |
 | **API Gateway (HTTP API)** | A **portaria** do backend: recebe as requisições e encaminha para a Lambda certa. A HTTP API é mais simples e barata que a REST API, mas não está no free tier permanente. |
 | **Rota** | Método + caminho que a API atende, ex.: `GET /products`. |

@@ -52,7 +52,7 @@ O usuário **reinicia o chat ao fim de cada fase**, então o registro precisa es
   O usuário quer que você **recomende** acréscimos que valham a pena para o portfólio (com o motivo), mas sempre perguntando antes. Todo acréscimo aprovado vai para a tabela "Decisões" do roteiro: ela alimenta a seção de adições do README do portfólio (guia original primeiro, depois as adições; em inglês e depois em português).
   Sem testes automatizados, sem retenção de log customizada, sem tags. Antes de acrescentar algo que o guia não pede, **pergunte**.
 - **Custo mínimo.** A conta AWS é do usuário e **não tem créditos**.
-  - **Nenhum deploy até a rodada final de testes.** Tudo que precisa de conta fica para o fim. Até lá, valide só localmente.
+  - **Rodada final concluída (18 a 20/12/2026):** tudo foi implantado, testado e destruído; só a `BillingGuard` (grátis) e o bootstrap (`CDKToolkit`) continuam na conta. **Nenhum novo deploy**, a não ser que o usuário peça para refazer mídias.
   - Na rodada final, a ordem é: usuário IAM (Fase 0.1) → deploy da `BillingGuard` → demais stacks → testes → `cdk destroy`.
   - Depois de publicado no portfólio, o projeto fica **com custo zero** (tudo destruído).
   - **Sem domínio próprio:** o código do Route 53 (Fase 5.2) fica pronto e desligado pela flag `-c domain=...`, que nunca é usada, nem nos testes. Com ela, a stack principal vai para `us-east-1` (exigência do certificado do CloudFront). O site usa `xxxx.cloudfront.net`.
@@ -122,6 +122,6 @@ cd container && npx tsc --noEmit          # tipos da API do container
 docker build -t marketplace-container:local container   # imagem; teste com postgres:17-alpine no docs/guide/README.md
 ```
 
-- **Rodada final (em andamento):** o usuário roda os comandos que mudam a conta no Git Bash, com `export AWS_PROFILE=marketplace` e `export MSYS_NO_PATHCONV=1`. Claude pode fazer só leituras pela CLI (`--profile marketplace`) para conferir o estado, sem mostrar o ID da conta. Estado atual e próximas etapas: "Onde paramos" em `docs/guide/README.md`.
-- **Não rode `cdk deploy`** fora da rodada final combinada com o usuário. O mesmo vale para `terraform plan`, `apply` e `destroy` (Fase 6: só no fim, por poucas horas, depois do `cdk destroy`).
+- **Rodada final (concluída em 20/12):** o usuário roda os comandos que mudam a conta no Git Bash, com `export AWS_PROFILE=marketplace` e `export MSYS_NO_PATHCONV=1`. Claude pode fazer só leituras pela CLI (`--profile marketplace`) para conferir o estado, sem mostrar o ID da conta (mascarar 12 dígitos com `sed`). Pendências (mídias, README, textos, Parte G): "Onde paramos" em `docs/guide/README.md`.
+- **Não rode `cdk deploy`, `terraform plan`, `apply` nem `destroy`.** Só se o usuário pedir para refazer alguma mídia, e sempre destruindo no mesmo dia.
 - `npm test` falha (não há testes, por decisão do usuário). Ignore.
