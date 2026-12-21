@@ -1,5 +1,4 @@
 *.js
-!jest.config.js
 *.d.ts
 node_modules
 
@@ -18,3 +17,9 @@ crash.log
 
 # Full copy of the study club guide: only the first two pages go to Git
 docs/guide/guia-oficial-completo.pdf
+
+# Local working notes (study log, glossary, AI context): kept on disk, not published
+CLAUDE.md
+docs/guide/README.md
+docs/guide/GLOSSARY.md
+notes/

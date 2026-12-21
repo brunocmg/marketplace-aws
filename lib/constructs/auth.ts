@@ -8,13 +8,13 @@ import { Construct } from "constructs";
 import * as path from "path";
 
 export interface AuthProps {
-  orderApprovedTopic: sns.ITopic; // Phase 4.3: customers are subscribed at sign-up
+  orderApprovedTopic: sns.ITopic;
 }
 
 export class Auth extends Construct {
   public readonly userPool: cognito.UserPool;
   public readonly userPoolClient: cognito.UserPoolClient;
-  public readonly postConfirmationFunction: lambda.IFunction; // Phase 5.3: shown on the dashboard
+  public readonly postConfirmationFunction: lambda.IFunction;
 
   constructor(scope: Construct, id: string, props: AuthProps) {
     super(scope, id);
@@ -28,7 +28,6 @@ export class Auth extends Construct {
     });
     this.postConfirmationFunction = postConfirmation;
 
-    // Phase 4.3: can subscribe e-mails to this one topic, nothing else
     postConfirmation.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ["sns:Subscribe"],
@@ -38,16 +37,16 @@ export class Auth extends Construct {
 
     this.userPool = new cognito.UserPool(this, "UserPool", {
       userPoolName: "marketplace-users",
-      selfSignUpEnabled: true, // Anyone can sign up freely
-      signInAliases: { email: true }, // The e-mail is the login
-      autoVerify: { email: true }, // Cognito e-mails a code to confirm the address
-      removalPolicy: cdk.RemovalPolicy.DESTROY, // Lets `cdk destroy` delete it (learning project only!)
+      selfSignUpEnabled: true,
+      signInAliases: { email: true },
+      autoVerify: { email: true },
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
 
       customAttributes: {
         role: new cognito.StringAttribute({
           minLen: 1,
           maxLen: 20,
-          mutable: false, // cannot be changed after sign-up
+          mutable: false,
         }),
       },
 
@@ -62,17 +61,16 @@ export class Auth extends Construct {
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
     });
 
-    // Tells Cognito to call the Lambda after the user confirms the e-mail
     this.userPool.addTrigger(cognito.UserPoolOperation.POST_CONFIRMATION, postConfirmation);
 
     postConfirmation.addToRolePolicy(
       new iam.PolicyStatement({
-        actions: ["cognito-idp:AdminAddUserToGroup"], // Only this exact action
+        actions: ["cognito-idp:AdminAddUserToGroup"],
         resources: [
           cdk.Stack.of(this).formatArn({
             service: "cognito-idp",
             resource: "userpool",
-            resourceName: "*", // Any user pool in this account/region (avoids a circular dependency)
+            resourceName: "*",
           }),
         ],
       }),
@@ -80,9 +78,9 @@ export class Auth extends Construct {
 
     this.userPoolClient = this.userPool.addClient("AppClient", {
       userPoolClientName: "marketplace-frontend",
-      generateSecret: false, // The site runs in the browser: a secret cannot be hidden
-      authFlows: { userSrp: true }, // SRP: the password never travels over the network in plain text
-      preventUserExistenceErrors: true, // Does not reveal whether an e-mail is registered (prevents enumeration)
+      generateSecret: false,
+      authFlows: { userSrp: true },
+      preventUserExistenceErrors: true,
 
       readAttributes: new cognito.ClientAttributes()
         .withStandardAttributes({ email: true, emailVerified: true })

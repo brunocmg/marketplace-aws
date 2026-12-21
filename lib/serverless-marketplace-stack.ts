@@ -12,8 +12,8 @@ import { Domain } from './constructs/domain';
 import { Monitoring } from './constructs/monitoring';
 
 export interface ServerlessMarketplaceStackProps extends cdk.StackProps {
-  domain?: string; // Phase 5.2: custom domain, only with `-c domain=...` (off in this project)
-  alertEmail?: string; // Phase 5.3: e-mail of the DLQ alarm, from `-c alertEmail=...`
+  domain?: string;
+  alertEmail?: string;
 }
 
 export class ServerlessMarketplaceStack extends cdk.Stack {
@@ -67,7 +67,6 @@ export class ServerlessMarketplaceStack extends cdk.Stack {
       value: `https://${domain ? domain.domainName : frontend.distribution.distributionDomainName}`,
     });
     if (domain) {
-      // Goes in the domain registrar, so the internet finds the hosted zone
       new cdk.CfnOutput(this, 'NameServers', {
         value: cdk.Fn.join(', ', domain.zone.hostedZoneNameServers!),
       });

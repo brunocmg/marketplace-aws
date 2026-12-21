@@ -15,9 +15,6 @@ import { CART_PREFIX, MAX_CART_LINES, orderSk, userPk } from "../shared/orders";
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const sqs = new SQSClient({});
 
-// Protected route: POST /orders (only customers). Checkout: turns the cart into an order.
-// The "waiter": writes the order as PENDING, hangs it on the queue and answers right away.
-// Payment happens later, in Phase 4, without making the customer wait.
 export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) => {
   const claims = event.requestContext.authorizer.jwt.claims;
   if (!readGroups(claims["cognito:groups"]).includes("customer")) {
@@ -27,7 +24,6 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
   const tableName = process.env.TABLE_NAME!;
   const userId = String(claims.sub);
 
-  // 1. Reads the cart. ConsistentRead: sees the item the user added a second ago
   const { Items: cart = [] } = await db.send(
     new QueryCommand({
       TableName: tableName,
@@ -41,8 +37,6 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
     return reply(400, { error: `The cart holds up to ${MAX_CART_LINES} different products` });
   }
 
-  // 2. Reads the CURRENT products in one call: the price copied into the cart
-  //    (or sent by the browser) is never trusted
   const { Responses, UnprocessedKeys } = await db.send(
     new BatchGetCommand({
       RequestItems: {
@@ -52,7 +46,6 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
       },
     }),
   );
-  // With low provisioned capacity, DynamoDB may leave part of the batch for later
   if (UnprocessedKeys?.[tableName]) {
     return reply(503, { error: "Busy, please try again" });
   }
@@ -69,7 +62,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
       productId: line.productId,
       sellerId: line.sellerId,
       name: product.name,
-      priceCents: product.priceCents, // current price, in cents (always an integer)
+      priceCents: product.priceCents,
       quantity: line.quantity,
     };
   });
@@ -78,15 +71,12 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
   const order = {
     orderId: randomUUID(),
     userId,
-    status: "PENDING", // key of the StatusIndex; Phase 4 changes it to APPROVED
+    status: "PENDING",
     items,
     totalCents,
-    createdAt: new Date().toISOString(), // sort key of the StatusIndex
+    createdAt: new Date().toISOString(),
   };
 
-  // 3. All or nothing: writes the order AND empties the cart in one transaction.
-  //    Each delete checks that the line still has the quantity we read: if the cart
-  //    changed in the meantime (or a double click already placed the order), it all fails.
   try {
     await db.send(
       new TransactWriteCommand({
@@ -110,10 +100,6 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
     throw error;
   }
 
-  // 4. Hangs the "order created" note on the rail. Only the keys the payment Lambda
-  //    needs to find the order (the order itself lives in the table).
-  // Known limit: if this call fails, the order stays PENDING with no message.
-  // In production: DynamoDB Streams or the "outbox" pattern.
   await sqs.send(
     new SendMessageCommand({
       QueueUrl: process.env.QUEUE_URL!,
@@ -121,6 +107,5 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
     }),
   );
 
-  // 5. Answers right away: 201 "created", still PENDING
   return reply(201, order);
 };

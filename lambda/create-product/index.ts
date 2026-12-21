@@ -7,9 +7,7 @@ import { isCategory, productSk, sellerPk } from "../shared/products";
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
-// Protected route: POST /products (only sellers)
 export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) => {
-  // The Cognito Authorizer checked WHO the user is; here we check WHAT they can do
   const claims = event.requestContext.authorizer.jwt.claims;
   if (!readGroups(claims["cognito:groups"]).includes("seller")) {
     return reply(403, { error: "Only sellers can create products" });
@@ -18,7 +16,6 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
   const body = parseBody(event.body);
   if (!body) return reply(400, { error: "Invalid JSON" });
 
-  // Never trust the body: validate every field
   const { name, description = "", priceCents, category } = body;
   if (typeof name !== "string" || name.trim().length < 2 || name.length > 100) {
     return reply(400, { error: "name must have 2 to 100 characters" });
@@ -26,7 +23,6 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
   if (typeof description !== "string" || description.length > 1000) {
     return reply(400, { error: "description must have up to 1000 characters" });
   }
-  // Money is always an integer in cents: 0.1 + 0.2 !== 0.3 in JavaScript
   if (!Number.isInteger(priceCents) || (priceCents as number) <= 0) {
     return reply(400, { error: "priceCents must be a positive integer" });
   }
@@ -34,7 +30,6 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
     return reply(400, { error: "Unknown category" });
   }
 
-  // The seller comes from the token, never from the body
   const sellerId = String(claims.sub);
   const productId = randomUUID();
   const product = {
@@ -43,7 +38,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
     name: name.trim(),
     description,
     priceCents,
-    category, // also the key of the CategoryIndex
+    category,
     createdAt: new Date().toISOString(),
   };
 

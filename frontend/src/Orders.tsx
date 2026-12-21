@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatPrice, listOrders, shortId, type Order } from "./api";
 
-// "My orders" (beyond the guide, approved): the customer follows each order's status.
-// The payment runs in the background (Phase 4), so "Refresh" shows PENDING turn into APPROVED.
 export default function Orders() {
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [loading, setLoading] = useState(true);

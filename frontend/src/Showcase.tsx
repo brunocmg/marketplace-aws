@@ -10,14 +10,13 @@ import {
 } from "./api";
 
 interface Props {
-  mySellerId?: string; // set when a seller is signed in: enables "My products"
-  canBuy: boolean; // a signed-in customer: shows "Add to cart"
-  signedIn: boolean; // a visitor (not signed in) sees "Sign in to buy"
+  mySellerId?: string;
+  canBuy: boolean;
+  signedIn: boolean;
   onSignIn: () => void;
   onOpenCart: () => void;
 }
 
-// The showcase: open to everyone, with filters, "load more" and the product detail
 export default function Showcase({ mySellerId, canBuy, signedIn, onSignIn, onOpenCart }: Props) {
   const [category, setCategory] = useState("");
   const [sellerId, setSellerId] = useState("");
@@ -31,7 +30,6 @@ export default function Showcase({ mySellerId, canBuy, signedIn, onSignIn, onOpe
   const [cartMessage, setCartMessage] = useState("");
   const [cartError, setCartError] = useState("");
 
-  // Opening (or closing) a product starts its "buy" box from scratch
   function select(product: Product | null) {
     setSelected(product);
     setQuantity(1);
@@ -44,7 +42,6 @@ export default function Showcase({ mySellerId, canBuy, signedIn, onSignIn, onOpe
     setCartMessage("");
     setCartError("");
     try {
-      // The cart keeps the last quantity chosen (PUT replaces, it does not add up)
       const item = await setCartItem(product.productId, product.sellerId, quantity);
       setCartMessage(`In your cart: ${item.quantity}`);
     } catch (err) {
@@ -54,7 +51,6 @@ export default function Showcase({ mySellerId, canBuy, signedIn, onSignIn, onOpe
     }
   }
 
-  // A new filter starts the list again from the first page
   function changeFilter(next: { category?: string; sellerId?: string }) {
     setLoading(true);
     setError("");
@@ -62,8 +58,6 @@ export default function Showcase({ mySellerId, canBuy, signedIn, onSignIn, onOpe
     if (next.sellerId !== undefined) setSellerId(next.sellerId);
   }
 
-  // First page of the current filters. "cancelled" ignores an old answer that arrives
-  // after the filter changed (otherwise it could overwrite the newer list)
   useEffect(() => {
     let cancelled = false;
     listProducts({ category, sellerId })
@@ -79,7 +73,6 @@ export default function Showcase({ mySellerId, canBuy, signedIn, onSignIn, onOpe
     };
   }, [category, sellerId]);
 
-  // Next page: keeps the products already on the screen and appends the new ones
   async function loadMore(cursor: string) {
     setLoading(true);
     setError("");
@@ -106,7 +99,7 @@ export default function Showcase({ mySellerId, canBuy, signedIn, onSignIn, onOpe
         <p className="tag">{selected.category}</p>
         <p>{selected.description || "No description."}</p>
 
-        {/* Customers buy; visitors are invited to sign in; sellers only look */}
+        {}
         {canBuy && (
           <div className="buy">
             <select value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} aria-label="Quantity">
@@ -188,7 +181,7 @@ export default function Showcase({ mySellerId, canBuy, signedIn, onSignIn, onOpe
       {loading && <p>Loading…</p>}
       {error && <p className="error">{error}</p>}
 
-      {/* A Scan page may bring fewer than 20 products and still have more after it */}
+      {}
       {nextCursor && !loading && (
         <button type="button" onClick={() => loadMore(nextCursor)}>
           Load more

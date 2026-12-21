@@ -7,7 +7,6 @@ import { cartSk, userPk } from "../shared/orders";
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
-// Protected route: DELETE /cart/{productId} (only customers)
 export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) => {
   const claims = event.requestContext.authorizer.jwt.claims;
   if (!readGroups(claims["cognito:groups"]).includes("customer")) {
@@ -19,8 +18,6 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
     return reply(400, { error: "Invalid productId" });
   }
 
-  // The drawer comes from the token: each user can only touch their own cart.
-  // Deleting something that is not there is not an error (same result: not in the cart).
   await db.send(
     new DeleteCommand({
       TableName: process.env.TABLE_NAME!,
@@ -28,5 +25,5 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
     }),
   );
 
-  return { statusCode: 204 }; // "done, nothing to send back"
+  return { statusCode: 204 };
 };

@@ -13,24 +13,17 @@ export interface MonitoringProps {
   table: dynamodb.ITable;
   ordersQueue: sqs.IQueue;
   deadLetterQueue: sqs.IQueue;
-  alertEmail?: string; // from `-c alertEmail=...` (never written in the code)
+  alertEmail?: string;
 }
 
-// Phase 5.3: the "instrument panel". Lambda, DynamoDB and SQS already send these metrics
-// to CloudWatch for free: no custom metric is created. Free tier: 3 dashboards of up to
-// 50 metrics and 10 alarms (this one + the billing alarm = 2).
 export class Monitoring extends Construct {
   constructor(scope: Construct, id: string, props: MonitoringProps) {
     super(scope, id);
 
-    // One line per Lambda, named after it (e.g. "CreateOrder")
     const perFunction = (metric: (fn: lambda.IFunction) => cloudwatch.IMetric) =>
       props.functions.map(metric);
     const label = (fn: lambda.IFunction) => ({ label: fn.node.id });
 
-    // DynamoDB counts the consumed capacity per period: dividing by the period (in seconds)
-    // gives units per second, the same unit as the provisioned capacity (5/5)
-    // (each expression needs its own id, e.g. "read" and "write")
     const perSecond = (id: string, metric: cloudwatch.Metric, labelText: string) =>
       new cloudwatch.MathExpression({
         expression: `${id} / PERIOD(${id})`,
@@ -45,8 +38,6 @@ export class Monitoring extends Construct {
         statistic,
       });
 
-    // Extra approved by the user: 1 message in the DLQ = an order stuck that nobody will
-    // process on its own. Alarm on the dashboard and, with alertEmail, an e-mail.
     const deadLetterAlarm = new cloudwatch.Alarm(this, "DeadLetterAlarm", {
       alarmName: "marketplace-orders-dlq-not-empty",
       alarmDescription: "An order message failed 3 times and went to marketplace-orders-dlq",
@@ -54,7 +45,7 @@ export class Monitoring extends Construct {
       threshold: 1,
       evaluationPeriods: 1,
       comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
-      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, // an idle queue sends no data
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     });
     if (props.alertEmail) {
       const alertsTopic = new sns.Topic(this, "AlertsTopic", { displayName: "Marketplace alerts" });
@@ -72,7 +63,6 @@ export class Monitoring extends Construct {
     });
 
     dashboard.addWidgets(
-      // Lambda: is it being called, is it failing, is it slow?
       new cloudwatch.GraphWidget({
         title: "Lambda invocations",
         left: perFunction((fn) => fn.metricInvocations(label(fn))),
@@ -91,7 +81,6 @@ export class Monitoring extends Construct {
     );
 
     dashboard.addWidgets(
-      // DynamoDB: how close the table is to its 5/5 limit (the GSIs have their own 5/5)
       new cloudwatch.GraphWidget({
         title: "DynamoDB capacity per second (table)",
         left: [
@@ -102,7 +91,6 @@ export class Monitoring extends Construct {
         ],
         width: 12,
       }),
-      // A throttle is a request refused for lack of capacity: should stay at zero
       new cloudwatch.GraphWidget({
         title: "DynamoDB throttles",
         left: [
@@ -114,13 +102,11 @@ export class Monitoring extends Construct {
     );
 
     dashboard.addWidgets(
-      // SQS: orders waiting for the payment Lambda (should drop back to zero quickly)
       new cloudwatch.GraphWidget({
         title: "Orders queue: messages waiting",
         left: [props.ordersQueue.metricApproximateNumberOfMessagesVisible({ label: "marketplace-orders" })],
         width: 12,
       }),
-      // The DLQ graph is the alarm itself: it turns red with 1 message
       new cloudwatch.AlarmWidget({
         title: "DLQ: failed orders (alarm)",
         alarm: deadLetterAlarm,

@@ -1,10 +1,9 @@
 {
-  "name": "aws-project",
+  "name": "serverless-marketplace",
   "version": "0.1.0",
   "scripts": {
     "build": "tsc",
     "watch": "tsc -w",
-    "test": "jest",
     "cdk": "cdk"
   },
   "devDependencies": {
@@ -15,14 +14,10 @@
     "@aws-sdk/client-sqs": "^3.1189.0",
     "@aws-sdk/lib-dynamodb": "^3.1189.0",
     "@aws-sdk/s3-presigned-post": "^3.1189.0",
-    "@swc/core": "^1.15.0",
-    "@swc/jest": "^0.2.39",
     "@types/aws-lambda": "^8.10.164",
-    "@types/jest": "^30",
     "@types/node": "^24.10.1",
     "aws-cdk": "2.1144.0",
     "esbuild": "^0.28.2",
-    "jest": "^30",
     "tsx": "^4.23.0",
     "typescript": "~7.0.2"
   },

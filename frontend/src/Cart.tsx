@@ -17,16 +17,12 @@ interface Props {
   onOpenOrders: () => void;
 }
 
-// Checkout (Phase 3.3): reviews the cart and places the order.
-// Like the store cashier: you check the basket, confirm and get a receipt right away;
-// the payment is confirmed later (Phase 4), without making you wait here.
 export default function Cart({ onBrowse, onOpenOrders }: Props) {
   const [cart, setCart] = useState<CartData | null>(null);
-  const [busy, setBusy] = useState(false); // one change at a time
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<Order | null>(null);
 
-  // Runs one change and reloads the cart, so the screen always shows what the API has
   async function change(action: () => Promise<unknown>) {
     setBusy(true);
     setError("");
@@ -52,7 +48,6 @@ export default function Cart({ onBrowse, onOpenOrders }: Props) {
     try {
       setReceipt(await createOrder());
     } catch (err) {
-      // e.g. 409 "The cart changed": reload it so the customer can review again
       setError(err instanceof Error ? err.message : String(err));
       setCart(await getCart().catch(() => cart));
     } finally {
@@ -60,7 +55,6 @@ export default function Cart({ onBrowse, onOpenOrders }: Props) {
     }
   }
 
-  // The receipt: the order exists (PENDING) and the cart is already empty
   if (receipt) {
     return (
       <section className="receipt">
@@ -72,7 +66,7 @@ export default function Cart({ onBrowse, onOpenOrders }: Props) {
             </li>
           ))}
         </ul>
-        {/* The final total uses the current prices, which may differ from the cart estimate */}
+        {}
         <p className="price">Total: {formatPrice(receipt.totalCents)}</p>
         <p>
           Status: <span className={`status ${receipt.status.toLowerCase()}`}>{receipt.status}</span>. The payment is

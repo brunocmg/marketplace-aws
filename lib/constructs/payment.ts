@@ -14,10 +14,8 @@ export interface PaymentProps {
   orderApprovedTopic: sns.ITopic;
 }
 
-// Phase 4.2: the queue consumer that simulates the payment and approves the order.
-// Phase 4.3: the same Lambda announces the approval on the SNS topic.
 export class Payment extends Construct {
-  public readonly processPaymentFunction: lambda.IFunction; // also shown on the dashboard (Phase 5.3)
+  public readonly processPaymentFunction: lambda.IFunction;
 
   constructor(scope: Construct, id: string, props: PaymentProps) {
     super(scope, id);
@@ -25,7 +23,6 @@ export class Payment extends Construct {
     const processPayment = new NodejsFunction(this, "ProcessPayment", {
       entry: path.join(__dirname, "../../lambda/process-payment/index.ts"),
       runtime: lambda.Runtime.NODEJS_22_X,
-      // Must stay well below the queue's visibility timeout (see queue.ts)
       timeout: cdk.Duration.seconds(10),
       memorySize: 128,
       environment: {
@@ -33,12 +30,9 @@ export class Payment extends Construct {
         ORDER_APPROVED_TOPIC_ARN: props.orderApprovedTopic.topicArn,
       },
     });
-    props.table.grant(processPayment, "dynamodb:UpdateItem"); // only changes the order status
-    props.orderApprovedTopic.grantPublish(processPayment); // can announce, cannot subscribe anyone
+    props.table.grant(processPayment, "dynamodb:UpdateItem");
+    props.orderApprovedTopic.grantPublish(processPayment);
 
-    // Event source mapping: AWS polls the queue and calls the Lambda.
-    // One message per call: a failure retries (and, after 3 tries, dead-letters) only that order.
-    // Also grants the Lambda permission to read and delete messages from the queue.
     processPayment.addEventSource(new SqsEventSource(props.ordersQueue, { batchSize: 1 }));
 
     this.processPaymentFunction = processPayment;

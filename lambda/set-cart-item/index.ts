@@ -7,8 +7,6 @@ import { CART_PREFIX, MAX_CART_LINES, MAX_QUANTITY, cartSk, toCartItem, userPk }
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
-// Protected route: PUT /cart/{productId} with { sellerId, quantity } (only customers).
-// PUT = "set": adds the product or replaces its quantity, so repeating it is harmless.
 export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) => {
   const claims = event.requestContext.authorizer.jwt.claims;
   if (!readGroups(claims["cognito:groups"]).includes("customer")) {
@@ -23,7 +21,6 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
   const body = parseBody(event.body);
   if (!body) return reply(400, { error: "Invalid JSON" });
 
-  // The product key needs the seller: the site already has it from the showcase
   const { sellerId, quantity } = body;
   if (typeof sellerId !== "string" || !ID_PATTERN.test(sellerId)) {
     return reply(400, { error: "Invalid sellerId" });
@@ -35,14 +32,11 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
   const tableName = process.env.TABLE_NAME!;
   const userId = String(claims.sub);
 
-  // The product must exist: never trust ids that come from the browser
   const { Item: product } = await db.send(
     new GetCommand({ TableName: tableName, Key: { PK: sellerPk(sellerId), SK: productSk(productId) } }),
   );
   if (!product) return reply(404, { error: "Product not found" });
 
-  // Caps the number of different products, so checkout fits in one transaction.
-  // Reads only the keys (SK) of the user's cart lines: cheap.
   const { Items: lines = [] } = await db.send(
     new QueryCommand({
       TableName: tableName,
@@ -56,8 +50,6 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async (event) 
     return reply(400, { error: `The cart holds up to ${MAX_CART_LINES} different products` });
   }
 
-  // A copy of name, price and photo, so the cart opens without reading every product.
-  // It is only for display: checkout uses the CURRENT price of each product.
   const cartItem = {
     productId,
     sellerId,

@@ -1,9 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { CATEGORIES, createProduct, uploadImage, type Category } from "./api";
 
-const MAX_PHOTO_SIZE = 2 * 1024 * 1024; // same 2 MB rule the presigned POST enforces
+const MAX_PHOTO_SIZE = 2 * 1024 * 1024;
 
-// The seller "counter": creates the product and then sends its photo
 export default function SellerForm() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -19,13 +18,11 @@ export default function SellerForm() {
     setError("");
     setMessage("");
 
-    // "29,90" or "29.90" → 2990 cents
     const priceCents = Math.round(Number(price.replace(",", ".")) * 100);
     if (!Number.isFinite(priceCents) || priceCents <= 0) {
       setError("Enter a valid price, e.g. 29,90");
       return;
     }
-    // Checked here only to warn early: the real barrier is S3 itself
     if (photo && photo.size > MAX_PHOTO_SIZE) {
       setError("The photo must be up to 2 MB");
       return;
@@ -33,10 +30,8 @@ export default function SellerForm() {
 
     setSaving(true);
     try {
-      // 1. Creates the product (the API gives back its productId)
       const product = await createProduct({ name, description, priceCents, category });
 
-      // 2 and 3. Gets the "locker code" and sends the photo straight to S3
       if (photo) {
         try {
           await uploadImage(product.productId, photo);

@@ -154,7 +154,6 @@ textarea {
   justify-content: space-between;
 }
 
-/* Cart (checkout) */
 .cart,
 .orders {
   list-style: none;
@@ -188,7 +187,6 @@ textarea {
   flex-direction: column;
 }
 
-/* My orders */
 .order {
   display: flex;
   flex-direction: column;

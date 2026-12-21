@@ -15,7 +15,6 @@ type Screen = "showcase" | "sell" | "cart" | "orders" | "signIn" | "signUp" | "c
 type Role = "customer" | "seller";
 
 export default function App() {
-  // The showcase is the home page: it opens without login
   const [screen, setScreen] = useState<Screen>("showcase");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,19 +28,17 @@ export default function App() {
   const isSeller = groups.includes("seller");
   const isCustomer = groups.includes("customer");
 
-  // Reads the ID token (the JWT): who the user is (sub, e-mail) and the groups Cognito put inside it
   async function loadSession() {
     const { tokens } = await fetchAuthSession();
     if (!tokens?.idToken) return false;
     const payload = tokens.idToken.payload;
     setEmail(String(payload.email));
-    setUserId(String(payload.sub)); // the same id the API uses as sellerId
+    setUserId(String(payload.sub));
     setGroups((payload["cognito:groups"] as string[] | undefined) ?? []);
     setSignedIn(true);
     return true;
   }
 
-  // If a session is already saved in the browser, the user is still signed in
   useEffect(() => {
     loadSession().catch(() => {});
   }, []);
@@ -51,7 +48,6 @@ export default function App() {
     setScreen(next);
   }
 
-  // Runs an action and shows its error on the screen, if any
   async function run(e: FormEvent, action: () => Promise<void>) {
     e.preventDefault();
     setError("");
@@ -67,7 +63,6 @@ export default function App() {
       await signUp({
         username: email,
         password,
-        // custom:role is read by the post-confirmation Lambda to pick the group
         options: { userAttributes: { email, "custom:role": role } },
       });
       setScreen("confirm");

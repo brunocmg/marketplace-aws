@@ -10,7 +10,6 @@ export interface BillingGuardStackProps extends cdk.StackProps {
   alertEmail?: string;
 }
 
-// Cost protection: the first stack deployed to the account, before any other resource
 export class BillingGuardStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: BillingGuardStackProps) {
     super(scope, id, props);
@@ -23,7 +22,6 @@ export class BillingGuardStack extends cdk.Stack {
       return;
     }
 
-    // AWS Budgets: one budget of US$ 1 and another of US$ 5, both alerting by e-mail
     for (const limitUsd of [1, 5]) {
       new budgets.CfnBudget(this, `Budget${limitUsd}Usd`, {
         budget: {
@@ -33,15 +31,12 @@ export class BillingGuardStack extends cdk.Stack {
           budgetLimit: { amount: limitUsd, unit: 'USD' },
         },
         notificationsWithSubscribers: [
-          // Actual spend went over the limit
           budgetAlert('ACTUAL', props.alertEmail),
-          // The forecast for the month goes over the limit: warns before it happens
           budgetAlert('FORECASTED', props.alertEmail),
         ],
       });
     }
 
-    // CloudWatch Billing Alert: billing metrics only exist in us-east-1
     const billingTopic = new sns.Topic(this, 'BillingAlerts', { displayName: 'Marketplace billing alerts' });
     billingTopic.addSubscription(new subscriptions.EmailSubscription(props.alertEmail));
 
@@ -50,7 +45,7 @@ export class BillingGuardStack extends cdk.Stack {
       metricName: 'EstimatedCharges',
       dimensionsMap: { Currency: 'USD' },
       statistic: 'Maximum',
-      period: cdk.Duration.hours(6), // AWS updates this metric a few times a day
+      period: cdk.Duration.hours(6),
     });
 
     const billingAlarm = new cloudwatch.Alarm(this, 'EstimatedChargesAlarm', {

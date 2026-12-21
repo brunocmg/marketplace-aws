@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "./amplify"; // configures Amplify before any screen talks to Cognito
+import "./amplify";
 import "./index.css";
 import App from "./App.tsx";
 

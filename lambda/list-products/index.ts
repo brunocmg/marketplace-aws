@@ -4,12 +4,10 @@ import { DynamoDBDocumentClient, QueryCommand, ScanCommand } from "@aws-sdk/lib-
 import { reply } from "../shared/http";
 import { ID_PATTERN, PRODUCT_PREFIX, isCategory, sellerPk, toProduct } from "../shared/products";
 
-// The DocumentClient converts plain JavaScript objects to the DynamoDB format and back
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
 const PAGE_SIZE = 20;
 
-// Public route (the showcase): GET /products, optionally ?category=...&sellerId=...&cursor=...
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   const { category, sellerId, cursor } = event.queryStringParameters ?? {};
 
@@ -20,7 +18,6 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     return reply(400, { error: "Invalid sellerId" });
   }
 
-  // The cursor is DynamoDB's "where the last page stopped", sent to the site as text
   let startKey: Record<string, unknown> | undefined;
   if (cursor) {
     try {
@@ -35,7 +32,6 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
 
   let command;
   if (sellerId) {
-    // By seller: opens one drawer, straight from the main key
     command = new QueryCommand({
       ...page,
       KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
@@ -47,7 +43,6 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       },
     });
   } else if (category) {
-    // By category: the second way to search, through the index
     command = new QueryCommand({
       ...page,
       IndexName: "CategoryIndex",
@@ -55,9 +50,6 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       ExpressionAttributeValues: { ":category": category },
     });
   } else {
-    // Everything: a paginated Scan (opens every drawer, 20 items at a time).
-    // Fine for a small study catalog; in production this would be an index.
-    // The Limit applies BEFORE the filter, so a page may bring fewer than 20 products.
     command = new ScanCommand({
       ...page,
       FilterExpression: "begins_with(SK, :prefix)",
@@ -74,7 +66,6 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
         : null,
     });
   } catch (error) {
-    // A tampered cursor makes DynamoDB refuse the request
     if ((error as Error).name === "ValidationException") {
       return reply(400, { error: "Invalid cursor" });
     }

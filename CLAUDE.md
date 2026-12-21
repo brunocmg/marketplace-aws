@@ -9,9 +9,12 @@ Marketplace serverless na AWS (cadastro de cliente e vendedor, catálogo, carrin
 | `docs/guide/guia-oficial.pdf` | **Fonte da verdade.** Guia do AWS SBG UNIFACS, Fases 0 a 6 (só as 2 primeiras páginas vão para o Git). Tradução: `official-guide.pdf`. A cópia completa, com o código detalhado da Fase 1, fica só local: `guia-oficial-completo.pdf` (no `.gitignore`). |
 | `docs/guide/README.md` | Mapa de cada item do guia para o código, **progresso** e **"Onde paramos"**. Leia antes de qualquer etapa. |
 | `docs/guide/GLOSSARY.md` | Conceitos explicados de forma simples e a tabela de nomes guia (PT) → código (EN). |
-| `docs/images/` | Mídias usadas no README (diagrama, poucos prints e GIFs). O arquivo completo de prints e vídeos fica fora do repositório, na pasta de mídias do usuário. |
+| `docs/images/` | Mídias usadas no README (diagramas, GIF `order-flow.gif` e 6 prints). O arquivo completo de prints e vídeos fica fora do repositório, na pasta de mídias do usuário. |
+| `notes/CONTEXTO-PARA-CLAUDE.md` | Resumo do projeto inteiro para um Claude sem histórico. |
+| `notes/ENTENDA-O-PROJETO.md` | Explicação do projeto para o usuário (analogias e perguntas de entrevista). |
+| `README.md` / `README.pt-BR.md` | README do portfólio, em inglês e em português (arquivos separados, com link de um para o outro). |
 
-`docs/guide/` vai para o Git (desde 11/12/2026): o material de estudo fica no portfólio junto com o código. Por isso vale a mesma regra do código: nada de e-mail, ID de conta ou credenciais nesses arquivos. Antes de publicar o portfólio, `docs/` fica só com os documentos finais, sem marcas de progresso (aviso no topo de `docs/guide/README.md`). O código tem licença MIT (`LICENSE`), que não cobre o guia do clube.
+**Só locais (no `.gitignore` desde 20/12/2026):** este `CLAUDE.md`, `docs/guide/README.md`, `docs/guide/GLOSSARY.md` e `notes/`. No Git ficam o código, os dois READMEs, os PDFs do guia (2 páginas + tradução) e `docs/images/`. Mesmo assim, nada de e-mail, ID de conta ou credenciais em nenhum arquivo. O código tem licença MIT (`LICENSE`), que não cobre o guia do clube.
 
 ## Como trabalhar com o usuário
 
@@ -43,7 +46,8 @@ O usuário **reinicia o chat ao fim de cada fase**, então o registro precisa es
 ## Regras do projeto
 
 - **Seguir o guia oficial 100%.** O que foi feito diferente é refeito.
-- **Código em inglês**: identificadores, comentários, nomes de recursos, mensagens de erro, textos de tela. A estrutura e a ordem seguem o guia. Nomes: ver `GLOSSARY.md` (grupos `customer`/`seller`, status `PENDING`/`APPROVED`).
+- **Código sem comentários** (decisão de 20/12/2026, antes da publicação): não acrescente comentários em código; as explicações ficam nos READMEs e em `notes/`. Exceção: `.gitignore`, `.npmignore` e `frontend/.env.example`.
+- **Código em inglês**: identificadores, nomes de recursos, mensagens de erro, textos de tela. A estrutura e a ordem seguem o guia. Nomes: ver `GLOSSARY.md` (grupos `customer`/`seller`, status `PENDING`/`APPROVED`).
 - **Nada além do guia, a não ser duas correções** que fazem o cadastro funcionar:
   1. `userPool.addTrigger(POST_CONFIRMATION, ...)`: o guia esquece de ligar a Lambda ao Cognito;
   2. a Lambda lê `custom:role`: o guia cria `role` mas lê `custom:perfil`, que não existe.
@@ -88,6 +92,8 @@ lambda/remove-cart-item/index.ts    DELETE /cart/{productId} (customer)
 lambda/create-order/index.ts        POST /orders (customer): preço atual (BatchGet), transação pedido PENDING + carrinho vazio, mensagem na fila
 lambda/list-orders/index.ts         GET /orders (customer, além do guia): pedidos do usuário, mais novos primeiro
 lambda/process-payment/index.ts     consumidor da fila: pagamento simulado (3 s), PENDING → APPROVED (idempotente) e aviso no SNS
+README.md / README.pt-BR.md         README do portfólio (EN / PT): GIF, diagrama, mídias, "How it was tested", guia → código, adições, como rodar (inclui a Fase 6)
+notes/                              documentos locais: contexto para o Claude e explicação para o usuário
 frontend/                           Fase 1.3: app React (Vite) com Amplify; tsconfig próprio, excluído do tsconfig da raiz
 frontend/src/App.tsx                cabeçalho ("Sell" para seller; "Cart" e "My orders" para customer), navegação e telas de cadastro, confirmação e login (grupo e sub lidos do ID token)
 frontend/src/Showcase.tsx           Fase 2.4: vitrine aberta a todos (filtros, "Load more", detalhe com "Add to cart" / "Sign in to buy")
@@ -124,4 +130,4 @@ docker build -t marketplace-container:local container   # imagem; teste com post
 
 - **Rodada final (concluída em 20/12):** o usuário roda os comandos que mudam a conta no Git Bash, com `export AWS_PROFILE=marketplace` e `export MSYS_NO_PATHCONV=1`. Claude pode fazer só leituras pela CLI (`--profile marketplace`) para conferir o estado, sem mostrar o ID da conta (mascarar 12 dígitos com `sed`). Pendências (mídias, README, textos, Parte G): "Onde paramos" em `docs/guide/README.md`.
 - **Não rode `cdk deploy`, `terraform plan`, `apply` nem `destroy`.** Só se o usuário pedir para refazer alguma mídia, e sempre destruindo no mesmo dia.
-- `npm test` falha (não há testes, por decisão do usuário). Ignore.
+- Não há testes automatizados (decisão do usuário): o Jest foi removido em 20/12 e não existe `npm test`.
